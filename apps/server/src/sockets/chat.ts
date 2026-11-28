@@ -17,10 +17,12 @@ import {
   type MemoryConfirmPayload,
   type MemoryDismissPayload,
   PI_AGENT,
+  type Run,
   type Session,
   SocketEvents,
   type SubagentDismissPayload,
   type SubagentRosterPayload,
+  SYSTEM_AUTHOR,
   type TriggerRosterPayload,
 } from "@tangent/shared/contracts.ts";
 import type { Server, Socket } from "socket.io";
@@ -30,6 +32,8 @@ import type { ConnectorRegistry } from "../connectors/connectorRegistry.ts";
 import type { ConversationRouter } from "../conversation/conversationRouter.ts";
 import {
   orchestratorConversationFor,
+  type OrchestratorIdentity,
+  orchestratorIdentity,
   participantForConversation,
 } from "../conversation/participantRegistry.ts";
 import type { ParticipantService } from "../conversation/participantService.ts";
@@ -38,6 +42,7 @@ import { type PiAgentManager, PRIME_AGENT_ID } from "../pi/piAgentManager.ts";
 import type { TriggerEngine } from "../pi/triggers/triggerEngine.ts";
 import type { Membership } from "../store/membershipStore.ts";
 import type { SessionAgent, SessionStore } from "../store/sessionStore.ts";
+import { type BusyNotices, busyNoticeText } from "./busyNotice.ts";
 import {
   handleArtifactPin,
   handleArtifactUnpin,
@@ -77,6 +82,7 @@ export interface ChatHandlerDeps {
   emitSubagentDismissed: SubagentDismissedEmitter;
   participantService: ParticipantService;
   presence: PresenceTracker;
+  busyNotices: BusyNotices;
 }
 
 /**
@@ -552,12 +558,17 @@ async function postChatMessage(
   const { store, pi, connectors, conversations, participantService } = deps;
   // Target thread: the orchestrator's home Conversation by default, or a
   // specific sub-agent so users can steer it from its own tab.
-  const primaryConversationId = await orchestratorConversationFor(
-    store,
-    session.id,
-  );
-  const conversationId = payload.conversationId ?? primaryConversationId;
+  const orchestrator = await orchestratorIdentity(store, session.id);
+  const conversationId =
+    payload.conversationId ?? orchestrator.homeConversationId;
   const command = commandOf(payload);
+  // Read before posting: a message that finds Prime idle opens a run itself.
+  const queuedBehind = queuedBehindRun(deps.busyNotices, session.id, {
+    orchestrator,
+    conversationId,
+    payload,
+    command,
+  });
   // Wake a cold session regardless of which thread the message targets, so a
   // human message self-heals a raced, restarted, or archived (asleep) session at
   // the delivery layer. Reviving its sub-agents too means a message into a
@@ -581,6 +592,48 @@ async function postChatMessage(
         ),
     attachments: payload.attachments,
     delivery: payload.delivery ?? "auto",
+  });
+  await postBusyNotice(conversations, session.id, conversationId, queuedBehind);
+}
+
+/** Where a human message is going, as far as Prime being busy matters. */
+interface MessageTarget {
+  orchestrator: OrchestratorIdentity;
+  conversationId: string;
+  payload: ChatMessagePayload;
+  command: ChatCommandRun | undefined;
+}
+
+/**
+ * The run a human message to Prime queues behind, the first time a message
+ * lands on it. Only a message in Prime's own thread waits on Prime; a steer
+ * joins the run instead of waiting, and a command's result wakes no one.
+ */
+function queuedBehindRun(
+  busyNotices: BusyNotices,
+  sessionId: string,
+  target: MessageTarget,
+): Run | undefined {
+  const { orchestrator, conversationId, payload, command } = target;
+  if (command || payload.delivery === "steer") return undefined;
+  if (conversationId !== orchestrator.homeConversationId) return undefined;
+  return busyNotices.claim(sessionId, orchestrator.orchestratorId);
+}
+
+/** Says, under the human's message, that it waits for Prime's run to end. */
+async function postBusyNotice(
+  conversations: ConversationRouter,
+  sessionId: string,
+  conversationId: string,
+  run: Run | undefined,
+): Promise<void> {
+  if (!run) return;
+  await conversations.post({
+    sessionId,
+    conversationId,
+    author: SYSTEM_AUTHOR,
+    content: busyNoticeText(run),
+    provokes: false,
   });
 }
 
