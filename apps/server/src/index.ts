@@ -12,6 +12,8 @@ import {
   MAX_JSON_BODY_BYTES,
   PI_BIN,
   PORT,
+  STALL_NOTICE_MS,
+  STALL_TIMEOUT_MS,
 } from "./config.ts";
 import { createConnectorRegistry } from "./connectors/connectorRegistry.ts";
 import { AdmissionEngine } from "./conversation/admission.ts";
@@ -62,6 +64,7 @@ import { createMeRouter } from "./routes/me.ts";
 import { createSessionsRouter } from "./routes/sessions/index.ts";
 import { createSharedFoldersRouter } from "./routes/sharedFolders.ts";
 import { RunRegistry } from "./runs/runRegistry.ts";
+import { StallMonitor } from "./runs/stallMonitor.ts";
 import {
   createAgentEventHandler,
   createAgentMessageHandler,
@@ -294,8 +297,15 @@ runs.useOnSettled((run, settlement) => {
 // Shared event sink: a participant's streaming events, roster changes and posted
 // messages land the same way whether it runs locally (PiAgentManager), in a
 // remote environment, or entirely outside Tangent.
+const relayAgentEvent = createAgentEventHandler(io, store, conversations);
 const agentHandlers: ConversationEventSink = {
-  onAgentEvent: createAgentEventHandler(io, store, conversations),
+  // A streamed event is progress, whichever connector the agent runs on, so
+  // the stall watchdog only flags a Run that has gone quiet. An activity change
+  // is indicator state, not output (Pi sets one after a failed call too).
+  onAgentEvent: (sessionId, agent, event) => {
+    if (event.type !== "activity") runs.touch(sessionId, agent.agentId);
+    return relayAgentEvent(sessionId, agent, event);
+  },
   onSubagentUpdate: createSubagentUpdateHandler(io, store, conversations),
   onAgentMessage: createAgentMessageHandler(conversations),
   onSessionStatus: createSessionStatusHandler(io),
@@ -402,6 +412,33 @@ const connectors = createConnectorRegistry(
 // connectors needed the sink that needs the router. The cycle is in the wiring,
 // not in the dependency, so it is broken here rather than by an indirection.
 conversations.useConnectors(connectors);
+
+// Flags a Run that has shown no progress for a while — a notice in its thread,
+// which wakes a supervising Prime — and stops one that stays silent, settling
+// it `failed` with a stall-timeout reason (a `run-error`).
+new StallMonitor({
+  runs,
+  cancel: (request) => connectors.cancelRun(request),
+  notify: ({ run, idleMs, lastProgressAt, timeoutMs }) => {
+    conversations.announceCause(run.sessionId, {
+      kind: "run-stalled",
+      participantId: run.participantId,
+      conversationId: run.homeConversationId,
+      runId: run.id,
+      waveDepth: conversations.waveDepth(run.sessionId, run.participantId),
+      idleMinutes: Math.floor(idleMs / 60_000),
+      lastProgressAt: new Date(lastProgressAt).toISOString(),
+      ...(timeoutMs > 0
+        ? { timeoutMinutes: Math.round(timeoutMs / 60_000) }
+        : {}),
+    });
+  },
+  policy: {
+    noticeMs: STALL_NOTICE_MS,
+    timeoutMs: STALL_TIMEOUT_MS,
+    cancelGraceMs: 2 * 60_000,
+  },
+}).start();
 
 // Broadcasts a participant's live presence to its session room.
 const emitParticipantPresence = createParticipantPresenceEmitter(io);

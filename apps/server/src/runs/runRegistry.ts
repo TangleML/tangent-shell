@@ -75,9 +75,17 @@ export class RunRegistry {
   /** Notified after a Run settles, so a participant becoming idle can release a
    * wake that was held behind it. */
   private onSettled?: (run: Run, settlement: Settlement) => void;
+  /** When each open Run last showed progress (epoch ms), so a stall watchdog
+   * can tell a long Run from a silent one. Starts at the Run's open. */
+  private readonly progress = new Map<RunId, number>();
+  /** Failures to record when a Run settles however it settles, e.g. a stall
+   * timeout whose cancellation settles the Run as `cancelled`. */
+  private readonly pendingFailures = new Map<RunId, unknown>();
+  private readonly now: () => number;
 
-  constructor(store: RunStore) {
+  constructor(store: RunStore, now: () => number = Date.now) {
     this.store = store;
+    this.now = now;
   }
 
   /** Registers the one listener told when a Run settles. Separate from the
@@ -116,6 +124,7 @@ export class RunRegistry {
 
     this.byParticipant.set(keyFor(run.sessionId, run.participantId), run);
     this.byId.set(run.id, run);
+    this.progress.set(run.id, this.now());
     void this.store
       .createRun({
         id: run.id,
@@ -194,6 +203,31 @@ export class RunRegistry {
     return open;
   }
 
+  /** Every Run open now, across sessions, for the stall watchdog. */
+  listOpen(): Run[] {
+    return [...this.byParticipant.values()];
+  }
+
+  /** Records progress (output, a tool step) on the Run a participant has open. */
+  touch(sessionId: string, participantId: string): void {
+    const run = this.current(sessionId, participantId);
+    if (run) this.progress.set(run.id, this.now());
+  }
+
+  /** When an open Run last showed progress (epoch ms). */
+  lastProgressAt(runId: RunId): number | undefined {
+    return this.progress.get(runId);
+  }
+
+  /**
+   * Marks an open Run to settle `failed` with `error` however it ends: a stall
+   * timeout cancels the Run, and the connector settling that cancellation as
+   * `cancelled` must still read as the failure it was.
+   */
+  failOnSettle(runId: RunId, error: unknown): void {
+    if (this.byId.has(runId)) this.pendingFailures.set(runId, error);
+  }
+
   /** Settles a Run, recording which terminal state it reached and, for a
    * failure, the error it failed with. */
   settle(runId: RunId, status: SettledStatus, error?: unknown): void {
@@ -207,10 +241,15 @@ export class RunRegistry {
 
   private finish(
     run: Run,
-    status: SettledStatus,
-    settlement: Settlement,
+    reached: SettledStatus,
+    reachedWith: Settlement,
   ): void {
     this.forget(run);
+    const { status, settlement } = this.takePendingFailure(
+      run.id,
+      reached,
+      reachedWith,
+    );
     // Stamp the terminal status on the object handed to the listener, so a
     // `failed` Run is distinguishable from a clean one there (the store write
     // follows behind). After `forget`, the participant already reads idle.
@@ -218,6 +257,18 @@ export class RunRegistry {
     run.endedAt = new Date().toISOString();
     this.persist(run.id, { status, endedAt: run.endedAt });
     this.onSettled?.(run, settlement);
+  }
+
+  /** How a Run settles once a {@link failOnSettle} failure is applied. */
+  private takePendingFailure(
+    runId: RunId,
+    status: SettledStatus,
+    settlement: Settlement,
+  ): { status: SettledStatus; settlement: Settlement } {
+    if (!this.pendingFailures.has(runId)) return { status, settlement };
+    const error = this.pendingFailures.get(runId);
+    this.pendingFailures.delete(runId);
+    return { status: "failed", settlement: { ...settlement, error } };
   }
 
   /** Settles the Run a participant has open, if it has one. */
@@ -260,6 +311,7 @@ export class RunRegistry {
   /** Drops a Run from both indexes. */
   private forget(run: Run): void {
     this.byId.delete(run.id);
+    this.progress.delete(run.id);
     const key = keyFor(run.sessionId, run.participantId);
     if (this.byParticipant.get(key)?.id === run.id) {
       this.byParticipant.delete(key);

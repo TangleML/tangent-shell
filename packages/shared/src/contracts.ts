@@ -1441,6 +1441,7 @@ export interface CauseAttribution {
  * - `budget-exhausted` — a chain hit its hop limit or a Conversation its per-wave
  *   reaction budget.
  * - `run-error` — a Run settled `failed`.
+ * - `run-stalled` — an open Run has shown no progress for a while.
  * - `connector-detached` — a Participant's connection dropped mid-work.
  * - `admission-rejected` — a wake was refused against an open Run by policy.
  * - `correlation-timeout` — a request expired with no answer.
@@ -1460,6 +1461,15 @@ export type TerminationCause =
        * carried no error.
        */
       reason?: string;
+    } & CauseAttribution)
+  | ({
+      kind: "run-stalled";
+      /** Whole minutes the Run has shown no progress. */
+      idleMinutes: number;
+      /** ISO-8601 time of the Run's last progress. */
+      lastProgressAt: string;
+      /** Minutes of silence at which the Run is stopped; absent when it isn't. */
+      timeoutMinutes?: number;
     } & CauseAttribution)
   | ({ kind: "connector-detached" } & CauseAttribution)
   | ({ kind: "admission-rejected"; policy: AdmissionPolicy } & CauseAttribution)

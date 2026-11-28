@@ -364,6 +364,45 @@ test("a supervise wake cites the context projection when one is wired", async ()
   assert.match(wakes[0].text, /memory:\/\/digest\/B1\/1-3/);
 });
 
+test("a supervise wake on a stalled worker says how long it has been quiet", async () => {
+  const registry = new ReactorRegistry(new InMemoryReactorStore());
+  const wakes: ReactorWake[] = [];
+  registry.useDelivery(async (wake) => {
+    wakes.push(wake);
+    return true;
+  });
+  await registry.install({
+    sessionId: "s1",
+    participantId: "prime",
+    spec: { name: "supervise" },
+    scope: {
+      memberships: [{ conversationId: "B1", participantId: "prime" }],
+      homeConversationId: "A",
+    },
+  });
+
+  await registry.observe(
+    "s1",
+    "B1",
+    facts({
+      authorId: "system",
+      cause: {
+        kind: "run-stalled",
+        participantId: "w1",
+        conversationId: "B1",
+        waveDepth: 0,
+        idleMinutes: 15,
+        lastProgressAt: "2026-11-27T14:05:00.000Z",
+        timeoutMinutes: 60,
+      },
+    }),
+  );
+
+  assert.equal(wakes.length, 1, "a stalled worker wakes its supervisor");
+  assert.match(wakes[0].text, /\(run-stalled\) in conversation B1/);
+  assert.match(wakes[0].text, /no output for 15 min/);
+});
+
 test("a supervise wake still lands when its citation fails", async () => {
   const registry = new ReactorRegistry(new InMemoryReactorStore());
   const wakes: ReactorWake[] = [];

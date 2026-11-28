@@ -1342,6 +1342,61 @@ test("a failed model call settles its run with the error Pi reported", async () 
   assert.deepEqual(settled, [{ status: "failed", error: "terminated" }]);
 });
 
+test("an agent's next prompt opens with why its last run failed, once", async () => {
+  const h = makeManager();
+  await h.pi.ensure("s1", "/tmp/s1");
+  const child = h.spawns[0].child;
+  h.pi.sendToAgent({ sessionId: "s1", agentId: PRIME_AGENT_ID, text: "hello" });
+  startTurn(child);
+  emitPi(child, {
+    type: "message_end",
+    message: {
+      role: "assistant",
+      content: "",
+      stopReason: "error",
+      errorMessage: "terminated",
+    },
+  });
+  settle(child);
+  await flush();
+
+  h.pi.sendToAgent({ sessionId: "s1", agentId: PRIME_AGENT_ID, text: "again" });
+  runTurn(child, "ok");
+  await flush();
+  h.pi.sendToAgent({ sessionId: "s1", agentId: PRIME_AGENT_ID, text: "third" });
+
+  const [, second, third] = promptsOf(child);
+  assert.match(
+    second,
+    /^\[Tangent: your previous run ended with an error: terminated\./,
+  );
+  assert.match(second, /\n\nagain$/);
+  assert.equal(third, "third", "told once, not on every prompt");
+});
+
+test("a retry of a failing model call doesn't count as progress", async () => {
+  const h = makeManager();
+  await h.pi.ensure("s1", "/tmp/s1");
+  const child = h.spawns[0].child;
+  h.pi.sendToAgent({ sessionId: "s1", agentId: PRIME_AGENT_ID, text: "hello" });
+  startTurn(child);
+  const run = h.runs.current("s1", PRIME_AGENT_ID);
+  assert.ok(run);
+  const opened = h.runs.lastProgressAt(run.id);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+
+  emitPi(child, {
+    type: "message_end",
+    message: { role: "assistant", content: "", stopReason: "error" },
+  });
+  emitPi(child, { type: "auto_retry_start", attempt: 1 });
+  emitPi(child, { type: "message_start", message: { role: "assistant" } });
+  assert.equal(h.runs.lastProgressAt(run.id), opened);
+
+  emitPi(child, { type: "tool_execution_start", toolName: "bash" });
+  assert.ok((h.runs.lastProgressAt(run.id) ?? 0) > (opened ?? 0));
+});
+
 test("a failure while another agent is still working survives until the session stops", async () => {
   const h = makeManager();
   await h.pi.ensure("s1", "/tmp/s1");

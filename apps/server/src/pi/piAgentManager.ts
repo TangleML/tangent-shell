@@ -31,6 +31,7 @@ import {
   UPLOADS_DIRNAME,
 } from "../config.ts";
 import { piCredential } from "../connectors/credentials.ts";
+import { describeRunFailure } from "../conversation/causes.ts";
 import type {
   MemoryResolver,
   MemorySpawnPlan,
@@ -129,6 +130,39 @@ const RESUME_NOTICE =
   "[Tangent: your process was restarted, so this session's earlier messages are " +
   "not in your context. Before you respond, recover them with `read_memory` and " +
   '`read_room`, as described under "Resuming a session".]';
+
+/**
+ * Pi events that don't show a Run progressing: the start of a turn or model
+ * call (a retry of a failing call starts both), retries, queue bookkeeping and
+ * command answers. Every other event resets the stall watchdog.
+ */
+const NOT_PROGRESS = new Set([
+  "turn_start",
+  "message_start",
+  "auto_retry_start",
+  "auto_retry_end",
+  "queue_update",
+  "response",
+  "extension_ui_request",
+]);
+
+/** Whether a Pi event shows its Run making progress (see {@link NOT_PROGRESS});
+ * a model call that ended in error is not progress either. */
+function isProgress(event: PiStdoutEvent): boolean {
+  if (NOT_PROGRESS.has(event.type ?? "")) return false;
+  return !(
+    event.type === "message_end" && event.message?.stopReason === "error"
+  );
+}
+
+/** The line an agent's next prompt opens with after its last Run failed. */
+function failureNotice(reason: string | undefined): string {
+  const why = reason ? `: ${reason}` : "";
+  return (
+    `[Tangent: your previous run ended with an error${why}. Its work stopped ` +
+    "without finishing; check what is left before you carry on.]"
+  );
+}
 
 /** Shared arguments passed to each per-event-type handler in the dispatch table. */
 interface EventContext {
@@ -1113,6 +1147,18 @@ function buildAgentProcess(
   };
 }
 
+/** Opens a prompt with the notices the agent is owed once: that its process
+ * restarted, and that its last Run failed. */
+function withPromptNotices(agent: AgentProcess, text: string): string {
+  const notices = [
+    agent.resumeNoticePending ? RESUME_NOTICE : undefined,
+    agent.lastRunFailure,
+  ].filter((notice): notice is string => notice !== undefined);
+  agent.resumeNoticePending = false;
+  agent.lastRunFailure = undefined;
+  return [...notices, text].join("\n\n");
+}
+
 /**
  * Records whether an assistant message's model call failed, and with what. Only
  * the latest message counts, so a call Pi retried and got through doesn't fail
@@ -1269,12 +1315,21 @@ export class PiAgentManager {
    * another is still busy isn't lost. A Run superseded by its participant's
    * next one ended no work, so it isn't recorded.
    */
-  recordSettled(run: Run, { superseded }: Settlement): void {
+  recordSettled(run: Run, { superseded, error }: Settlement): void {
     const { sessionId } = run;
     if (superseded || this.disposing.has(sessionId)) return;
+    if (run.status === "failed") this.noteFailure(run, error);
     this.lastEnd.set(sessionId, this.endingWith(run));
     this.notifyStatus(sessionId);
     this.forgetOldEnds();
+  }
+
+  /** Holds a failed Run's reason for its agent's next prompt, so the agent
+   * learns its last work stopped and why. */
+  private noteFailure(run: Run, error: unknown): void {
+    const session = this.sessions.get(run.sessionId);
+    const agent = session?.agents.get(run.participantId);
+    if (agent) agent.lastRunFailure = failureNotice(describeRunFailure(error));
   }
 
   /** Forgets the longest-ended sessions with no agent running, past the cap. */
@@ -1859,10 +1914,7 @@ export class PiAgentManager {
     prompt: SentPrompt,
   ): void {
     const id = randomUUID();
-    const message = agent.resumeNoticePending
-      ? `${RESUME_NOTICE}\n\n${text}`
-      : text;
-    agent.resumeNoticePending = false;
+    const message = withPromptNotices(agent, text);
     if (agent.role === "prime") this.markTranscript(sessionId);
 
     console.log(
@@ -2436,6 +2488,7 @@ export class PiAgentManager {
       return;
     }
 
+    if (isProgress(event)) this.runs.touch(sessionId, agent.agentId);
     const handler = this.eventHandlers[event.type ?? ""];
     handler?.({ sessionId, agent, descriptor: toDescriptor(agent), event });
   }

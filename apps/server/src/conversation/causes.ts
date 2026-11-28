@@ -120,6 +120,19 @@ function describeRunError(reason?: string): string {
   return reason ? `${base} Reason: ${reason}` : base;
 }
 
+/** A quiet Run's notice: how long, since when (UTC), and when it is stopped. */
+function describeRunStalled(
+  cause: Extract<TerminationCause, { kind: "run-stalled" }>,
+): string {
+  const since = new Date(cause.lastProgressAt).toISOString().slice(11, 16);
+  const base =
+    `This agent has been busy since ${since} UTC with no output for ` +
+    `${cause.idleMinutes} min.`;
+  return cause.timeoutMinutes
+    ? `${base} Its run is stopped if that reaches ${cause.timeoutMinutes} min.`
+    : base;
+}
+
 /** The kinds whose text needs no attribution — a fixed sentence apiece. */
 const PLAIN_CAUSE_TEXT: Record<string, string> = {
   "wake-refused":
@@ -145,5 +158,6 @@ export function describeCause(cause: TerminationCause): string {
     return describeCorrelationTimeout(cause.askedBy, cause.askedOf);
   }
   if (cause.kind === "run-error") return describeRunError(cause.reason);
+  if (cause.kind === "run-stalled") return describeRunStalled(cause);
   return PLAIN_CAUSE_TEXT[cause.kind];
 }

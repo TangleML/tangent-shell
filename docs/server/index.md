@@ -261,6 +261,9 @@ From [apps/server/src/config.ts](../../apps/server/src/config.ts):
 - `PI_BIN` (`pi`), `PI_PROVIDER`, `PI_MODEL`, `PI_THINKING`, `PI_PROXY_URL`,
   `PI_DEBUG` (on by default).
 - `INTERNAL_URL` (loopback on `PORT`) + `INTERNAL_TOKEN` (per-start UUID).
+- `STALL_NOTICE_MINUTES` (15) / `STALL_TIMEOUT_MINUTES` (60) — minutes a Run may
+  show no output before a `run-stalled` notice, then before it is stopped and
+  settles `failed`; `0` turns either off.
 - `REMOTE_ENV_TOKEN` / `REMOTE_ENV_SIGNING_SECRET` — auth for the remote-env
   connector; `A2A_TOKEN` — the outbound bearer for A2A peers.
 - `EMBED_ALLOWED_ORIGINS` — cross-origin embed hosts (CORS + Socket.IO handshake).

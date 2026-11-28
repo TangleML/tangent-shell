@@ -36,6 +36,15 @@ test("every catalog kind describes itself, attribution and all", () => {
       /reached its limit of 12 reactions/,
     ],
     [{ kind: "run-error", ...WHERE }, /run ended with an error/],
+    [
+      {
+        kind: "run-stalled",
+        idleMinutes: 15,
+        lastProgressAt: "2026-11-27T14:05:30.000Z",
+        ...WHERE,
+      },
+      /no output for 15 min/,
+    ],
     [{ kind: "connector-detached", ...WHERE }, /connection dropped/],
     [
       { kind: "admission-rejected", policy: "reject", ...WHERE },
@@ -180,6 +189,23 @@ test("a credential far into a huge error still never shows", () => {
   );
   assert.ok(reason);
   assert.ok(!reason.includes("hunter2pass"), reason);
+});
+
+test("a run-stalled notice says since when, and when the run is stopped", () => {
+  const cause = {
+    kind: "run-stalled" as const,
+    idleMinutes: 15,
+    lastProgressAt: "2026-11-27T14:05:30.000Z",
+    ...WHERE,
+  };
+  assert.equal(
+    describeCause({ ...cause, timeoutMinutes: 60 }),
+    "This agent has been busy since 14:05 UTC with no output for 15 min. Its run is stopped if that reaches 60 min.",
+  );
+  assert.equal(
+    describeCause(cause),
+    "This agent has been busy since 14:05 UTC with no output for 15 min.",
+  );
 });
 
 test("prime carries the supervisor capability, a sub-agent none", () => {

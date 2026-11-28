@@ -185,6 +185,27 @@ export const PI_THINKING = process.env.PI_THINKING ?? DEFAULT_THINKING_LEVEL;
  */
 export const PI_DEBUG = !/^(0|false|no)$/i.test(process.env.PI_DEBUG ?? "");
 
+/** Minutes from an env var; unset or invalid falls back, `0` turns it off. */
+function minutesMs(name: string, fallback: number): number {
+  const raw = process.env[name];
+  const minutes = raw === undefined || raw === "" ? NaN : Number(raw);
+  const valid = Number.isFinite(minutes) && minutes >= 0;
+  return (valid ? minutes : fallback) * 60_000;
+}
+
+/**
+ * How long an agent's Run may show no progress (output, a tool step) before a
+ * "no output" notice is posted in its thread, waking a supervising Prime.
+ * `0` disables the notice.
+ */
+export const STALL_NOTICE_MS = minutesMs("STALL_NOTICE_MINUTES", 15);
+
+/**
+ * How long a Run may show no progress before it is stopped and settles as a
+ * failed run with a stall-timeout reason. `0` disables the timeout.
+ */
+export const STALL_TIMEOUT_MS = minutesMs("STALL_TIMEOUT_MINUTES", 60);
+
 /**
  * Base URL the orchestrator extension (running inside each Pi process) uses to
  * reach this server's internal agent API. Defaults to loopback on {@link PORT}.

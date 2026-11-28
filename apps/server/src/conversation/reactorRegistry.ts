@@ -10,6 +10,7 @@ import type {
 } from "@tangent/shared/contracts.ts";
 
 import type { ReactorStore } from "../store/reactorStore.ts";
+import { describeCause } from "./causes.ts";
 import type { MessageFacts } from "./reaction.ts";
 import {
   initialState,
@@ -374,6 +375,7 @@ function superviseText(stimulus?: MessageFacts): string {
   const cause = stimulus?.cause;
   if (!cause) return "A worker you are supervising reported a failure.";
   const line = `A worker you are supervising reported a failure (${cause.kind}) in conversation ${cause.conversationId}.`;
+  if (cause.kind === "run-stalled") return `${line} ${describeCause(cause)}`;
   const reason = cause.kind === "run-error" ? cause.reason : undefined;
   return reason ? `${line} Reason: ${reason}` : line;
 }

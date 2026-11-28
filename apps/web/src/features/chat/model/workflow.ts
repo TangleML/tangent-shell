@@ -20,6 +20,7 @@ const REACTOR_LABEL: Record<ReactorName, string> = {
 const CAUSE_LABEL: Record<TerminationCause["kind"], string> = {
   "budget-exhausted": "Budget exhausted",
   "run-error": "Run failed",
+  "run-stalled": "Run stalled",
   "connector-detached": "Connector detached",
   "admission-rejected": "Admission rejected",
   "correlation-timeout": "Correlation timed out",

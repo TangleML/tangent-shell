@@ -224,6 +224,11 @@ export interface AgentProcess {
   lastRestartAt: number | null;
   /** Whether this Prime's next prompt carries the restart notice. */
   resumeNoticePending: boolean;
+  /**
+   * Why this agent's last Run failed, carried at the top of its next prompt:
+   * the Shell's notice is in the transcript, not in the agent's own context.
+   */
+  lastRunFailure?: string;
 }
 
 export interface SessionAgents {
