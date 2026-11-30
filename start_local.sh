@@ -29,7 +29,9 @@ SERVER_PORT="${SERVER_PORT:-8787}"
 TANGLE_API_URL="${TANGLE_API_URL:-http://127.0.0.1:8000}"
 TANGLE_BASE_URL="${TANGLE_BASE_URL:-$TANGLE_API_URL}"
 DEFAULT_BUNDLE_ID="${VITE_DEFAULT_SESSION_BUNDLE_ID:-tangle-oss}"
-PI_PKG="@earendil-works/pi-coding-agent"
+PI_VERSION="1.6.0"
+PI_PKG="@earendil-works/pi-coding-agent@$PI_VERSION"
+PI_CODING_AGENT_DIR="${PI_CODING_AGENT_DIR:-$REPO_ROOT/.pi-agent}"
 
 log()  { printf '\033[1;36m[start_local]\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[start_local] warning:\033[0m %s\n' "$*" >&2; }
@@ -122,6 +124,7 @@ else
     echo "SESSIONS_DB=$REPO_ROOT/.sessions/tangent.db"
     echo "AGENT_BUNDLES_ROOT=$REPO_ROOT/.agent-bundles"
     echo "GLOBAL_MEMORY_DIR=$REPO_ROOT/.memory"
+    echo "PI_CODING_AGENT_DIR=$PI_CODING_AGENT_DIR"
     echo
     echo "TANGLE_API_URL=$TANGLE_API_URL"
     echo "TANGLE_BASE_URL=$TANGLE_BASE_URL"
@@ -157,6 +160,7 @@ export SESSIONS_ROOT="$REPO_ROOT/.sessions"
 export SESSIONS_DB="$REPO_ROOT/.sessions/tangent.db"
 export AGENT_BUNDLES_ROOT="$REPO_ROOT/.agent-bundles"
 export GLOBAL_MEMORY_DIR="$REPO_ROOT/.memory"
+export PI_CODING_AGENT_DIR
 export TANGLE_API_URL TANGLE_BASE_URL
 export PI_PROVIDER PI_MODEL
 export API_TARGET="http://localhost:$SERVER_PORT"

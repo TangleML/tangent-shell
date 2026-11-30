@@ -8,6 +8,7 @@
     "GLOBAL_MEMORY_DIR",
     "PORT",
     "PI_BIN",
+    "PI_CODING_AGENT_DIR",
     "PI_PROXY_URL",
     "PI_PROVIDER",
     "PI_MODEL",

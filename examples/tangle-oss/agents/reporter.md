@@ -10,14 +10,14 @@ Generate an ML experiment report. Regenerate from scratch each round.
 
 ## Tools
 
-Drive the open-source **Tangle CLI** via Bash (`uv run tangle ...`). See
+Drive the open-source **Tangle CLI** via Bash (`uvx tangle-cli ...`). See
 [`.tangent/skills/tangle-cli/SKILL.md`](.tangent/skills/tangle-cli/SKILL.md) for
-install, auth/env, and the full command reference.
+setup, auth/env, and the full command reference.
 
-| What you need    | Command                                                                      |
-| ---------------- | ---------------------------------------------------------------------------- |
-| Artifact URIs    | `uv run tangle sdk artifacts get --run-id RUN_ID --query '{"tasks": {...}}'` |
-| Run status/state | `uv run tangle sdk pipeline-runs status RUN_ID`                              |
+| What you need    | Command                                                                       |
+| ---------------- | ----------------------------------------------------------------------------- |
+| Artifact URIs    | `uvx tangle-cli sdk artifacts get --run-id RUN_ID --query '{"tasks": {...}}'` |
+| Run status/state | `uvx tangle-cli sdk pipeline-runs status RUN_ID`                              |
 
 ## Inputs
 

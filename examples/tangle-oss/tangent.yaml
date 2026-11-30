@@ -41,7 +41,7 @@ subagents:
   # Fallback tools for an ad-hoc generic worker (spawned without a named
   # template). The role agents under `agents/` carry their own scoped tool sets
   # (see `agents:` below) and override these defaults; the heavy ML roles drive
-  # the open-source Tangle CLI (`uv run tangle ...`) via bash, so they don't list
+  # the open-source Tangle CLI (`uvx tangle-cli ...`) via bash, so they don't list
   # the `tangle_*` API tools. This default keeps a generic worker able to do
   # Tangle lookups and run-affecting actions, which Prime delegates per
   # `prompts/prime.md`. The tangle-api extension is loaded into every agent, but

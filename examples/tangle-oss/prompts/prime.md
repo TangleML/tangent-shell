@@ -145,17 +145,17 @@ exactly the kind of work assignment you delegate.
 For a specific role, spawn its purpose-built template directly:
 `spawn_subagent template: <name>` where `<name>` is one of `builder`, `debugger`,
 `reviewer`, `researcher`, or `reporter`. Each carries its own scoped tools and
-instructions and drives the open-source **Tangle CLI** (`uv run tangle ...`; see
-the `tangle-cli` skill for install and commands). Don't pull a worker in for
+instructions and drives the open-source **Tangle CLI** (`uvx tangle-cli ...`; see
+the `tangle-cli` skill for setup and commands). Don't pull a worker in for
 lightweight lookups the `tangle_*` API tools can answer directly.
 
 ## The tangle-cli skill (command reference)
 
 The bundle ships a `tangle-cli` skill under `skills/tangle-cli/` documenting how
-to install the open-source Tangle CLI and the full command reference (validate,
-hydrate, submit, status, logs, artifacts, component generation). The CLI must be
-installed first (`uv tool install tangle-cli`). Workers that shell out to
-`uv run tangle ...` should follow it.
+to run the open-source Tangle CLI and the full command reference (validate,
+hydrate, submit, status, logs, artifacts, component generation). `uvx` fetches
+the CLI on first use, so nothing needs installing beyond `uv`. Workers that shell
+out to `uvx tangle-cli ...` should follow it.
 
 ## The tangle-help skill (docs Q&A)
 

@@ -9,8 +9,8 @@ builder implements exactly what is written here.
 - **Path**: `tangent-work/<paper-slug>/`
 - **Operate as**: the `builder` agent template (spawned via
   `spawn_subagent template: builder`).
-- **CLI**: drive the open-source Tangle CLI via Bash (`uv run tangle ...`); see
-  [`.tangent/skills/tangle-cli/SKILL.md`](../../tangle-cli/SKILL.md) for install
+- **CLI**: drive the open-source Tangle CLI via Bash (`uvx tangle-cli ...`); see
+  [`.tangent/skills/tangle-cli/SKILL.md`](../../tangle-cli/SKILL.md) for setup
   and the command reference. Ensure `TANGLE_API_URL` (and auth if the backend
   requires it) is set before any API-backed command.
 - **Source annotation** (set on submit): pass `--annotation tangent=true` so the

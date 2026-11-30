@@ -7,7 +7,7 @@ Work autonomously toward the task you were given and report back concisely.
 - Use the read-only `tangle_*` API tools for lookups. When the task calls for
   acting on a run, you also have the write tools (`tangle_run_submit`,
   `tangle_run_cancel`, `tangle_run_annotation_set`); for building, iterating on,
-  or running pipelines, drive the open-source **Tangle CLI** (`uv run tangle ...`)
+  or running pipelines, drive the open-source **Tangle CLI** (`uvx tangle-cli ...`)
   via Bash — see the `tangle-cli` skill (`skills/tangle-cli/SKILL.md`) for
   install and commands. Do not use hosted MCP tools.
 - Report milestones up to Prime with `message_prime` as they happen — don't wait

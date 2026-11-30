@@ -154,7 +154,7 @@ export default function (pi: ExtensionAPI) {
       "IMPORTANT: this is a thin pass-through. It does NOT perform the " +
       "hydrate step or the source/`tangent` annotation wiring that " +
       "`tangle sdk pipeline-runs submit` does client-side. Provide an " +
-      "already-hydrated spec, or prefer the Tangle CLI (`uv run tangle ...`, " +
+      "already-hydrated spec, or prefer the Tangle CLI (`uvx tangle-cli ...`, " +
       "via bash) when you need that. Annotations can also be set after submit " +
       "with `tangle_run_annotation_set`.",
     promptSnippet: "Submit a Tangle pipeline run from a hydrated run body",
