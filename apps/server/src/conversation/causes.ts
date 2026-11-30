@@ -42,11 +42,20 @@ function describeCorrelationTimeout(askedBy: string, askedOf?: string): string {
  * a notice or the supervisor's wake. */
 export const MAX_RUN_FAILURE_REASON = 500;
 
+/** How much of an error is redacted, so redaction cost doesn't grow with the
+ * error's size (an HTML error page, a peer's dump). Larger than the limit, so a
+ * token straddling the final cut is still whole when it is redacted. */
+const REDACTION_WINDOW = MAX_RUN_FAILURE_REASON * 4;
+
 /** Credentials an error message can carry (a request echoed back, a URL with
  * userinfo), each replaced with its non-secret prefix kept. */
 const CREDENTIAL_PATTERNS: [RegExp, string][] = [
-  // `scheme://user:password@host`
-  [/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@:]+:[^\s/@]+@/gi, "$1[redacted]@"],
+  // `scheme://user:password@host`. Bounded, so a long run like `a.a.a.…`
+  // can't make the scheme scan quadratic.
+  [
+    /\b([a-z][a-z0-9+.-]{0,31}:\/\/)[^\s/@:]{1,256}:[^\s/@]{1,256}@/gi,
+    "$1[redacted]@",
+  ],
   // `Authorization: Bearer <token>`, `Basic <credentials>`
   [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, "$1 [redacted]"],
   // `api_key=…`, `"token": "…"`, `x-api-key: …`
@@ -87,12 +96,15 @@ function failureText(error: unknown): string {
 /**
  * The reason a failed Run's cause carries: the settlement error's class and
  * message on one line, credentials redacted, cut to
- * {@link MAX_RUN_FAILURE_REASON} characters. Redacted before it is cut, so a
- * token straddling the limit can't leak its head. `undefined` when there is
- * nothing to say.
+ * {@link MAX_RUN_FAILURE_REASON} characters. Only a bounded window is redacted,
+ * and it is redacted before the final cut, so a token straddling the limit
+ * can't leak its head. `undefined` when there is nothing to say.
  */
 export function describeRunFailure(error: unknown): string | undefined {
-  let text = failureText(error).replace(/\s+/g, " ").trim();
+  let text = failureText(error)
+    .slice(0, REDACTION_WINDOW)
+    .replace(/\s+/g, " ")
+    .trim();
   for (const [pattern, replacement] of CREDENTIAL_PATTERNS) {
     text = text.replace(pattern, replacement);
   }

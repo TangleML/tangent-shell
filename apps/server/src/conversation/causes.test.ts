@@ -158,6 +158,30 @@ test("credentials are redacted before the reason is cut", () => {
   assert.equal(reason, "Error: [redacted]");
 });
 
+test("a huge error is described in bounded time", () => {
+  // `a.a.a.…` made the URL-userinfo pattern backtrack quadratically: 100k
+  // characters took about 2 s, on the settle path every session shares.
+  for (const huge of [
+    "a.".repeat(500_000),
+    `Error: ${"x".repeat(1_000_000)}`,
+  ]) {
+    const started = performance.now();
+    const reason = describeRunFailure(huge);
+    const elapsed = performance.now() - started;
+    assert.ok(reason);
+    assert.equal(reason.length, MAX_RUN_FAILURE_REASON);
+    assert.ok(elapsed < 100, `took ${elapsed.toFixed(1)} ms`);
+  }
+});
+
+test("a credential far into a huge error still never shows", () => {
+  const reason = describeRunFailure(
+    `Error: ${"x ".repeat(240)}https://bot:hunter2pass@llm.example/v1 ${"y".repeat(100_000)}`,
+  );
+  assert.ok(reason);
+  assert.ok(!reason.includes("hunter2pass"), reason);
+});
+
 test("prime carries the supervisor capability, a sub-agent none", () => {
   assert.deepEqual(capabilitiesForRole("prime"), [
     "orchestrator",
