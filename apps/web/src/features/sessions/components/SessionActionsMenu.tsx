@@ -9,6 +9,7 @@ import {
   SessionDeleteConfirm,
   SessionRenameForm,
 } from "@/features/sessions/components/sessionActionForms";
+import { TestCollaboratorLink } from "@/features/sessions/components/TestCollaboratorLink";
 import {
   type BundleUpdate,
   useBundleUpdate,
@@ -139,6 +140,8 @@ export function SessionActionsMenu({
 
   return (
     <MenuView
+      sessionId={session.id}
+      onClose={onClose}
       archived={session.archived}
       accessPolicy={session.accessPolicy}
       onRename={() => setView("rename")}
@@ -152,6 +155,8 @@ export function SessionActionsMenu({
 }
 
 interface MenuViewProps {
+  sessionId: string;
+  onClose: () => void;
   archived: boolean;
   accessPolicy: Session["accessPolicy"];
   onRename: () => void;
@@ -163,6 +168,8 @@ interface MenuViewProps {
 }
 
 function MenuView({
+  sessionId,
+  onClose,
   archived,
   accessPolicy,
   onRename,
@@ -209,6 +216,7 @@ function MenuView({
         />
         {archived ? "Unarchive" : "Archive"}
       </Button>
+      <TestCollaboratorLink sessionId={sessionId} onClose={onClose} />
       {bundleUpdate ? (
         <Button
           variant="ghost"

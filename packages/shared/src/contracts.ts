@@ -20,6 +20,8 @@ export interface UserIdentity {
   email: string;
   first_name: string;
   last_name: string;
+  /** Presentation only, when the displayed address differs from the principal. */
+  displayEmail?: string;
 }
 
 /**
@@ -284,6 +286,7 @@ export interface ChatAuthor {
   id: string;
   kind: "human" | "agent";
   name: string;
+  displayEmail?: string;
   /** Only set when `kind` is `"agent"`. */
   agentRole?: AgentRole;
 }
@@ -300,6 +303,7 @@ export function humanAuthor(user: UserIdentity): ChatAuthor {
     id: user.email || "local-user",
     kind: "human",
     name: userShortName(user),
+    ...(user.displayEmail && { displayEmail: user.displayEmail }),
   };
 }
 
@@ -1157,6 +1161,8 @@ export function capabilitiesForRole(role: AgentRole): Capability[] {
  */
 export interface ParticipantView {
   id: string;
+  /** An active viewer’s display address if it differs from their id. */
+  displayEmail?: string;
   sessionId: string;
   kind: ParticipantKind;
   displayName: string;

@@ -13,7 +13,7 @@ import type { BundleEditorStore } from "../store/bundleEditorStore.ts";
  * structured `email` / `first_name` / `last_name` fields.
  */
 function handleGetMe(req: Request, res: Response): void {
-  const identity = resolveUserIdentity(req.headers);
+  const identity = resolveUserIdentity(req);
   if (!identity) {
     res.status(401).json({ error: "Invalid or missing token" });
     return;
