@@ -94,6 +94,8 @@ export class TriggerEngine {
   private readonly timers = new Map<string, Map<string, ScheduleHandle>>();
   /** Schedule ticks still being delivered, so a slow one never stacks up. */
   private readonly inFlight = new Set<string>();
+  /** The tail of each trigger's firing queue: firings run one at a time. */
+  private readonly firing = new Map<string, Promise<unknown>>();
   private readonly io: Server;
   private readonly store: SessionStore;
   private readonly pi: PiAgentManager;
@@ -419,6 +421,11 @@ export class TriggerEngine {
    * budget or whose sub-agent ended is switched off instead (`retired`). A
    * handler returning `{ skip: true }` drops the tick without waking anyone
    * (`skipped`); only delivered prompts count against `maxFires`.
+   *
+   * Firings of one trigger run one at a time, so concurrent callbacks can't
+   * all pass the budget check before the first is counted (overshooting
+   * `maxFires`) or each spawn their own replacement sub-agent. A firing
+   * queued behind one that switched the trigger off answers `retired`.
    */
   async fire(
     sessionId: string,
@@ -429,6 +436,32 @@ export class TriggerEngine {
     const stored = this.triggers.getStored(sessionId, triggerId);
     if (!stored) throw new Error("trigger not found");
     if (!stored.enabled) throw new Error("trigger is disabled");
+    const run = () => this.fireNow(sessionId, rootPath, triggerId, signal);
+    return await this.serialized(inFlightKey(sessionId, triggerId), run);
+  }
+
+  /** Runs `run` after every earlier task queued under `key` has settled. */
+  private async serialized<T>(key: string, run: () => Promise<T>): Promise<T> {
+    const previous = this.firing.get(key) ?? Promise.resolve();
+    const current = previous.catch(() => undefined).then(run);
+    this.firing.set(key, current);
+    try {
+      return await current;
+    } finally {
+      if (this.firing.get(key) === current) this.firing.delete(key);
+    }
+  }
+
+  /** One firing, once its turn in the trigger's queue has come. */
+  private async fireNow(
+    sessionId: string,
+    rootPath: string,
+    triggerId: string,
+    signal: unknown,
+  ): Promise<FireOutcome> {
+    // Re-read: an earlier firing in the queue may have spent or removed it.
+    const stored = this.triggers.getStored(sessionId, triggerId);
+    if (!stored?.enabled) return "retired";
     if (await this.retireIfDone(sessionId, stored)) return "retired";
 
     const prompt = await resolveTriggerPrompt(rootPath, stored, signal);

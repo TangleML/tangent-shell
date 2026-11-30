@@ -100,6 +100,8 @@ function lifecycleHarness() {
   const parked = new Promise<void>((resolve) => (markParked = resolve));
 
   const store = {
+    getSession: async (id: string) =>
+      id === "s1" ? { id: "s1", rootPath: root } : undefined,
     listAgents: async () => rows,
     getSessionEnv: async () => ({}),
     recordAgent: async () => undefined,
@@ -528,4 +530,40 @@ test("a handler returning { skip: true } drops the tick without waking anyone", 
   assert.equal(h.posts.length, 0);
   assert.equal(h.stored(stored.id).fireCount, undefined);
   assert.equal(h.stored(stored.id).lastFiredAt, undefined);
+});
+
+test("concurrent callback firings never exceed maxFires", async () => {
+  const h = lifecycleHarness();
+  const id = h.watcher({ name: "hook", kind: "callback", maxFires: 2 });
+  const secret = h.stored(id).secret!;
+
+  const outcomes = await Promise.all(
+    Array.from({ length: 5 }, (_, i) =>
+      h.engine.fireCallback("s1", id, secret, { body: { n: i } }),
+    ),
+  );
+
+  assert.equal(outcomes.filter((o) => o === "ok").length, 2);
+  assert.equal(outcomes.filter((o) => o === "disabled").length, 3);
+  assert.equal(h.posts.length, 2, "only the budget is delivered");
+  assert.equal(h.stored(id).fireCount, 2);
+  assert.equal(h.stored(id).disabledReason, "max-fires");
+});
+
+test("concurrent firings for a dead worker spawn a single replacement", async () => {
+  const h = lifecycleHarness();
+  const id = h.watcher({ name: "hook", kind: "callback" });
+  const secret = h.stored(id).secret!;
+  // The recorded worker is gone (e.g. after a restart) but not ended.
+  h.rows[0]!.status = "detached";
+  h.live.clear();
+
+  const outcomes = await Promise.all([
+    h.engine.fireCallback("s1", id, secret, {}),
+    h.engine.fireCallback("s1", id, secret, {}),
+  ]);
+
+  assert.deepEqual(outcomes, ["ok", "ok"]);
+  assert.equal(h.spawned.length, 1, "the second firing reuses the new worker");
+  assert.equal(h.posts.length, 2);
 });
