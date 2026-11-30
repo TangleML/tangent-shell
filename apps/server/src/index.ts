@@ -7,6 +7,7 @@ import express from "express";
 import { Server as SocketIOServer } from "socket.io";
 
 import { A2aPeerGateway } from "./a2a/a2aPeerGateway.ts";
+import { createDevCollaborator } from "./auth/devCollaborator.ts";
 import { EMBED_ALLOWED_ORIGINS, MAX_JSON_BODY_BYTES, PORT } from "./config.ts";
 import { createConnectorRegistry } from "./connectors/connectorRegistry.ts";
 import { AdmissionEngine } from "./conversation/admission.ts";
@@ -393,6 +394,7 @@ const emitParticipantPresence = createParticipantPresenceEmitter(io);
 // The lifecycle of humans, automations and their memberships: invitation,
 // presence, revocation, and the membership edits (join, leave, mute, close) a
 // multi-actor Conversation needs. Owns the rows the agent roster never writes.
+const presence = new PresenceTracker();
 const participantService = new ParticipantService(
   participants,
   membershipStore,
@@ -401,9 +403,8 @@ const participantService = new ParticipantService(
   runs,
   connectors,
   emitParticipantPresence,
+  (sessionId, personId) => presence.displayEmail(sessionId, personId),
 );
-
-const presence = new PresenceTracker();
 
 // Surfaces applied memory writes as a highlighted message in Prime's thread,
 // authored by the memory Automation Participant this ensures exists.
@@ -494,6 +495,7 @@ app.use("/api/global-memory", createGlobalMemoryRouter(memory));
 // Public MCP relay dialed by an external client; per-channel bearer presented
 // on Authorization (or Mcp-Authorization behind a Basic-auth gateway).
 app.use("/api/mcp", createMcpRelayRouter(mcpRelay, relayReport, correlations));
+app.post("/api/dev/collaborators", createDevCollaborator);
 // Returns the current user, derived from the Oktasso JWT cookie.
 app.use("/api/me", createMeRouter(bundleEditorStore));
 // Public, non-sensitive client config (e.g. the shell's public base URL).

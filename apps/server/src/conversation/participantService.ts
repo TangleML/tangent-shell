@@ -123,6 +123,11 @@ export class ParticipantService {
     | ((payload: ParticipantPresencePayload) => void)
     | undefined;
 
+  readonly liveDisplayEmail?: (
+    sessionId: string,
+    personId: string,
+  ) => string | undefined;
+
   constructor(
     participants: ParticipantStore,
     memberships: MembershipStore,
@@ -131,6 +136,7 @@ export class ParticipantService {
     runs: RunRegistry,
     connectors: ConnectorRegistry,
     onPresence?: (payload: ParticipantPresencePayload) => void,
+    liveDisplayEmail?: ParticipantService["liveDisplayEmail"],
   ) {
     this.participants = participants;
     this.memberships = memberships;
@@ -139,6 +145,7 @@ export class ParticipantService {
     this.runs = runs;
     this.connectors = connectors;
     this.onPresence = onPresence;
+    this.liveDisplayEmail = liveDisplayEmail;
   }
 
   /** Every Participant in a session, roster rows reconciled, revoked included. */

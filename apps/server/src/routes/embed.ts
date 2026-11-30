@@ -11,6 +11,7 @@ import { type Request, type Response, Router } from "express";
 import { z } from "zod";
 
 import { resolveUserIdentity } from "../auth/identity.ts";
+import { sessionOwnedBy } from "../auth/permissions.ts";
 import {
   scopedRemoteEnvCredential,
   type ScopedTokenCredential,
@@ -44,13 +45,6 @@ type SessionMemberCheck = (
   email: string,
 ) => Promise<boolean>;
 
-/** True when `email` owns `session`: its creator, or any human when auth is off. */
-function isSessionOwner(session: Session, email: string): boolean {
-  const owner = session.user?.email;
-  if (!owner) return true;
-  return owner === email;
-}
-
 /**
  * Whether `email` may mint for `session`: anyone on an `open` session, else its
  * owner or a Membership holder.
@@ -61,7 +55,7 @@ async function canMintForSession(
   isSessionMember: SessionMemberCheck,
 ): Promise<boolean> {
   if (session.accessPolicy === "open") return true;
-  if (isSessionOwner(session, email)) return true;
+  if (sessionOwnedBy(session, email)) return true;
   return isSessionMember(session.id, email);
 }
 
@@ -74,7 +68,7 @@ async function canMintForSession(
  * session its caller could not already reach.
  */
 function resolveMintIdentity(req: Request): UserIdentity {
-  return resolveUserIdentity(req.headers) ?? DEFAULT_USER;
+  return resolveUserIdentity(req) ?? DEFAULT_USER;
 }
 
 /** The authenticated, authorized caller a mint runs for. */

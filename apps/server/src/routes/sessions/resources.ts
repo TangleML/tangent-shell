@@ -115,7 +115,7 @@ async function handleAddResource(
   if (!session) return;
 
   const author =
-    body.kind === "host" ? resolveUserIdentity(req.headers)?.email : undefined;
+    body.kind === "host" ? resolveUserIdentity(req)?.email : undefined;
   const resource = await applyResourceInput(
     seedDeps(deps),
     session.id,

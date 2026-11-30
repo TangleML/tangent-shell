@@ -112,6 +112,23 @@ test("with no resolved creator, any human is treated as the owner", () => {
   assert.deepEqual([...authorized].sort(), ["prime", "sub-1", "sub-2"]);
 });
 
+test("a test collaborator needs membership in an ownerless restricted session", () => {
+  const id = `guest-${"1".repeat(32)}@collaborators.invalid`;
+  const guest: ChatAuthor = { id, kind: "human", name: "Test Guest" };
+  assert.deepEqual(
+    [...authorizedConversations(guest, session(), AGENTS, [])],
+    [],
+  );
+  assert.deepEqual(
+    [
+      ...authorizedConversations(guest, session(), AGENTS, [
+        membership(id, "sub-1"),
+      ]),
+    ],
+    ["sub-1"],
+  );
+});
+
 test("an invited human sees only the Conversations it holds a Membership in", () => {
   const guest: ChatAuthor = humanAuthor({
     email: "guest@example.com",
