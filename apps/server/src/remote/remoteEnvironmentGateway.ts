@@ -1063,6 +1063,26 @@ export class RemoteEnvironmentGateway {
   }
 
   /**
+   * A call's arguments as the plain object hosts expect (see
+   * {@link normalizeRemoteToolArguments}); a rejection is logged with the
+   * call's `context` before it is rethrown.
+   */
+  private toolCallArguments(
+    name: string,
+    args: unknown,
+    context: string,
+  ): Record<string, unknown> {
+    try {
+      return normalizeRemoteToolArguments(args);
+    } catch (err) {
+      console.warn(
+        `[remote-env] call ${name} arguments rejected ${context}: ${(err as Error).message}`,
+      );
+      throw err;
+    }
+  }
+
+  /**
    * Invokes one registered tool on the prompting person's environment and
    * resolves with its result. Rejects when their host is not connected, the tool
    * is not in any of their catalogs, the arguments are not a JSON object (a
@@ -1076,17 +1096,19 @@ export class RemoteEnvironmentGateway {
     args: unknown,
     audienceId?: string,
   ): Promise<RemoteToolCallResponse> {
+    const context = `session=${sessionId} agent=${agentId} audience=${audienceId ?? "-"}`;
+    const toolArgs = this.toolCallArguments(name, args, context);
     const target = this.toolEnvironments(sessionId, audienceId);
     if (typeof target === "string") {
       console.warn(
-        `[remote-env] call ${name} routing failed session=${sessionId} agent=${agentId} audience=${audienceId ?? "-"}: ${target}`,
+        `[remote-env] call ${name} routing failed ${context}: ${target}`,
       );
       throw new Error(target);
     }
     const environment = this.mostRecent(target, name);
     if (!environment) {
       console.warn(
-        `[remote-env] call ${name} routing failed session=${sessionId} agent=${agentId} audience=${audienceId ?? "-"}: No remote tool named "${name}" is registered.`,
+        `[remote-env] call ${name} routing failed ${context}: No remote tool named "${name}" is registered.`,
       );
       throw new Error(`No remote tool named "${name}" is registered.`);
     }
@@ -1095,12 +1117,12 @@ export class RemoteEnvironmentGateway {
       sessionId,
       agentId,
       name,
-      arguments: normalizeRemoteToolArguments(args),
+      arguments: toolArgs,
     };
     const candidates = target.map((e) => e.environmentId).join(",");
     const started = Date.now();
     console.log(
-      `[remote-env] call ${name} callId=${request.callId} session=${sessionId} agent=${agentId} audience=${audienceId ?? "-"} env=${environment.environmentId} socket=${environment.socket.id} candidates=${candidates}`,
+      `[remote-env] call ${name} callId=${request.callId} ${context} env=${environment.environmentId} socket=${environment.socket.id} candidates=${candidates}`,
     );
     return new Promise<RemoteToolCallResponse>((resolve, reject) => {
       environment.socket

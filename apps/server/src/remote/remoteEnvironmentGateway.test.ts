@@ -761,6 +761,11 @@ test("a tool call rejects arguments that are not a JSON object without reaching 
     () => h.gateway.callTool("s1", "prime", "echo", 42),
     /`arguments` must be a JSON object, not a number/,
   );
+  await assert.rejects(
+    () => h.gateway.callTool("s2", "prime", "echo", "not json"),
+    /`arguments` must be a JSON object/,
+    "arguments are checked before the host is resolved",
+  );
   assert.equal(toolCalls(env.sent).length, 0);
 });
 
