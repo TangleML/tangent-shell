@@ -158,7 +158,7 @@ the full list and defaults):
 | `GLOBAL_MEMORY_DIR`                               | Global (cross-session) memory store                            |
 | `PI_BIN`                                          | Path to the `pi` agent executable (1.6.0+, checked at startup) |
 | `PI_PROVIDER` / `PI_MODEL` / `PI_THINKING`        | Default LLM provider, model, and thinking level                |
-| `PI_PROXY_URL` / `PI_PROXY_API_KEY`               | LLM proxy endpoint and credential                              |
+| `PI_PROXY_URL` / `PI_PROXY_API_KEY`               | LLM gateway endpoint and key, used only when both are set      |
 | `TANGLE_API_URL`                                  | Tangle API base URL used by server-side egress targets         |
 | `TANGLE_TOKEN`                                    | Optional cookie string injected server-side for egress         |
 | `AUTH_JWT_TOKEN_COOKIE_NAME`                      | Optional auth cookie name for `/api/me`                        |
