@@ -697,11 +697,6 @@ function tabIsFocused(): boolean {
 }
 
 const rooms = new Map<string, SessionChatRoom>();
-const subscribeFns = new Map<
-  string,
-  (onStoreChange: () => void) => () => void
->();
-
 function getOrCreateRoom(sessionId: string): SessionChatRoom {
   const existing = rooms.get(sessionId);
   if (existing) return existing;
@@ -728,28 +723,17 @@ export function releaseSessionChatRoom(sessionId: string): void {
   rooms.delete(sessionId);
 }
 
-/**
- * Stable `useSyncExternalStore` subscribe for a session. Identity is cached
- * per `sessionId` so a re-render does not flap acquire/release (which would
- * tear down the socket). It outlives the room: a new identity after the last
- * release (StrictMode's mount, unmount, mount) makes React resubscribe, which
- * releases the room again and loops until "Maximum update depth exceeded".
- */
+/** Each mounted subscriber holds one reference to its session's socket. */
 export function subscribeToSessionChat(
   sessionId: string,
-): (onStoreChange: () => void) => () => void {
-  const cached = subscribeFns.get(sessionId);
-  if (cached) return cached;
-  const subscribe = (onStoreChange: () => void) => {
-    const room = acquireSessionChatRoom(sessionId);
-    const unsub = room.subscribe(onStoreChange);
-    return () => {
-      unsub();
-      releaseSessionChatRoom(sessionId);
-    };
+  onStoreChange: () => void,
+): () => void {
+  const room = acquireSessionChatRoom(sessionId);
+  const unsubscribe = room.subscribe(onStoreChange);
+  return () => {
+    unsubscribe();
+    releaseSessionChatRoom(sessionId);
   };
-  subscribeFns.set(sessionId, subscribe);
-  return subscribe;
 }
 
 export function peekSessionChat(sessionId: string): SessionChatSnapshot {
