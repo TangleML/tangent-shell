@@ -27,7 +27,6 @@ import type { Server, Socket } from "socket.io";
 
 import { resolveUserIdentity } from "../auth/identity.ts";
 import type { ConnectorRegistry } from "../connectors/connectorRegistry.ts";
-import { authorizedConversations } from "../conversation/authorizedConversations.ts";
 import type { ConversationRouter } from "../conversation/conversationRouter.ts";
 import {
   orchestratorConversationFor,
@@ -37,6 +36,7 @@ import type { ParticipantService } from "../conversation/participantService.ts";
 import type { MemoryManager } from "../pi/memory.ts";
 import { type PiAgentManager, PRIME_AGENT_ID } from "../pi/piAgentManager.ts";
 import type { TriggerEngine } from "../pi/triggers/triggerEngine.ts";
+import type { Membership } from "../store/membershipStore.ts";
 import type { SessionAgent, SessionStore } from "../store/sessionStore.ts";
 import {
   handleArtifactPin,
@@ -393,6 +393,43 @@ async function authorizedHistory(
 ): Promise<ChatMessage[]> {
   const history = await store.getMessages(sessionId);
   return history.filter((message) => authorized.has(message.conversationId));
+}
+
+/**
+ * The Conversations a socket may receive Messages for. On an `open` session any
+ * human sees every Conversation. On a `restricted` one, the owner (its creator,
+ * or any human when auth is disabled) sees every Conversation; an invited human
+ * sees only the ones it holds a Membership in. This is the D1 gate: who receives
+ * a Message is derived from the access policy, Membership, and ownership, not
+ * from a client-side render filter over one shared room.
+ */
+export function authorizedConversations(
+  author: ChatAuthor,
+  session: Session,
+  agents: SessionAgent[],
+  memberships: Membership[],
+): Set<string> {
+  const conversationIds = new Set(
+    agents.map((agent) => agent.homeConversationId),
+  );
+  if (session.accessPolicy === "open" || isSessionOwner(author, session))
+    return conversationIds;
+
+  const held = new Set<string>();
+  for (const membership of memberships)
+    if (conversationIds.has(membership.conversationId))
+      held.add(membership.conversationId);
+  return held;
+}
+
+/**
+ * Whether this socket's author owns the session. The owner is the creator
+ * (`session.user`); with auth disabled no creator is resolved, so any human is
+ * treated as the owner — matching the single-user local default.
+ */
+function isSessionOwner(author: ChatAuthor, session: Session): boolean {
+  if (author.kind !== "human") return false;
+  return session.user ? author.id === session.user.email : true;
 }
 
 /**
