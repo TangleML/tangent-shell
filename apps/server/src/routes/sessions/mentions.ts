@@ -8,9 +8,9 @@ import type { Request, Router } from "express";
 import { z } from "zod";
 
 import { requestEmail } from "../../auth/permissions.ts";
-import { authorizedConversations } from "../../conversation/authorizedConversations.ts";
 import type { ParticipantService } from "../../conversation/participantService.ts";
 import { getValidated, validate } from "../../middleware/validate.ts";
+import { authorizedConversations } from "../../sockets/chat.ts";
 import type { SessionAgent, SessionStore } from "../../store/sessionStore.ts";
 import { type SessionParams, sessionParamsSchema } from "./schemas.ts";
 import { loadSession } from "./utils.ts";
@@ -62,7 +62,7 @@ async function mentionsInSession(
     participants.membershipsOf(session.id, viewer),
   ]);
   const visible = authorizedConversations(
-    { kind: "human", id: viewer },
+    { kind: "human", id: viewer, name: viewer },
     session,
     agents,
     memberships,
@@ -135,7 +135,7 @@ async function canReadSession(
   ]);
   return (
     authorizedConversations(
-      { kind: "human", id: viewer },
+      { kind: "human", id: viewer, name: viewer },
       current,
       agents,
       memberships,
