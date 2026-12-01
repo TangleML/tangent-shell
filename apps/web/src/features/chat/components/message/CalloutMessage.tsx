@@ -3,11 +3,10 @@ import { BlockStack, InlineStack } from "@tangent/ui-primitives/layout";
 import { Text } from "@tangent/ui-primitives/typography";
 import type { ReactNode } from "react";
 
+import { MessageAvatar } from "@/features/chat/components/message/MessageAvatar";
 import { formatMessageTime } from "@/features/chat/model/messageTime";
 import type { ChatAuthor } from "@/features/chat/model/types";
 import { Surface, type SurfaceTone } from "@/shared/ui/patterns/surface";
-
-import { MessageAvatar } from "./MessageAvatar";
 
 interface CalloutMessageProps {
   author: ChatAuthor;

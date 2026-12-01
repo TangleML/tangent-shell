@@ -166,7 +166,30 @@ function EmptyThread({ historyLoaded }: { historyLoaded: boolean }) {
   );
 }
 
-export function ChatMessageList({
+export function ChatMessageList(props: ChatMessageListProps) {
+  const { data: participants } = useSessionParticipants(props.sessionId);
+  const authorNames = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const person of participants ?? []) {
+      if (
+        person.kind === "human" &&
+        person.displayName &&
+        person.displayName !== person.id
+      ) {
+        names.set(person.id, person.displayName);
+      }
+    }
+    return names;
+  }, [participants]);
+
+  return (
+    <MessageAuthorNamesContext value={authorNames}>
+      <ChatMessageListContent {...props} />
+    </MessageAuthorNamesContext>
+  );
+}
+
+function ChatMessageListContent({
   sessionId,
   targetMessageId,
   getMessageLink,
@@ -184,21 +207,6 @@ export function ChatMessageList({
   onTogglePinArtifact,
   isMessageStreaming,
 }: ChatMessageListProps) {
-  const { data: participants } = useSessionParticipants(sessionId);
-  const authorNames = useMemo(() => {
-    const names = new Map<string, string>();
-    for (const person of participants ?? []) {
-      if (
-        person.kind === "human" &&
-        person.displayName &&
-        person.displayName !== person.id
-      ) {
-        names.set(person.id, person.displayName);
-      }
-    }
-    return names;
-  }, [participants]);
-
   const [collapseOverrides, setCollapseOverrides] = useState(
     new Map<string, boolean>(),
   );
@@ -286,43 +294,41 @@ export function ChatMessageList({
           {rows.length === 0 ? (
             <EmptyThread historyLoaded={historyLoaded} />
           ) : (
-            <MessageAuthorNamesContext value={authorNames}>
-              <Virtualizer ref={virtualizerRef} onScroll={onScroll}>
-                {rows.map((row, index) => {
-                  const isLast = index === rows.length - 1;
-                  return (
+            <Virtualizer ref={virtualizerRef} onScroll={onScroll}>
+              {rows.map((row, index) => {
+                const isLast = index === rows.length - 1;
+                return (
+                  <Box
+                    key={row.key}
+                    group
+                    paddingBlockStart={index === 0 ? "base" : undefined}
+                    paddingBlockEnd={isLast ? "base" : "lg"}
+                  >
                     <Box
-                      key={row.key}
-                      group
-                      paddingBlockStart={index === 0 ? "base" : undefined}
-                      paddingBlockEnd={isLast ? "base" : "lg"}
+                      {...(index === targetIndex && LINKED_MESSAGE_HIGHLIGHT)}
                     >
-                      <Box
-                        {...(index === targetIndex && LINKED_MESSAGE_HIGHLIGHT)}
-                      >
-                        <RowContent
-                          row={row}
-                          getMessageLink={getMessageLink}
-                          sessionId={sessionId}
-                          currentAuthorId={currentAuthorId}
-                          primaryConversationId={primaryConversationId}
-                          activityAuthorName={activityAuthorName}
-                          activityAuthorRole={activityAuthorRole}
-                          bundleId={bundleId}
-                          onSendPrompt={onSendPrompt}
-                          onOpenArtifact={onOpenArtifact}
-                          pinnedPaths={pinnedPaths}
-                          onTogglePinArtifact={onTogglePinArtifact}
-                          isMessageStreaming={isMessageStreaming}
-                          onCollapse={collapse}
-                          onExpand={expand}
-                        />
-                      </Box>
+                      <RowContent
+                        row={row}
+                        getMessageLink={getMessageLink}
+                        sessionId={sessionId}
+                        currentAuthorId={currentAuthorId}
+                        primaryConversationId={primaryConversationId}
+                        activityAuthorName={activityAuthorName}
+                        activityAuthorRole={activityAuthorRole}
+                        bundleId={bundleId}
+                        onSendPrompt={onSendPrompt}
+                        onOpenArtifact={onOpenArtifact}
+                        pinnedPaths={pinnedPaths}
+                        onTogglePinArtifact={onTogglePinArtifact}
+                        isMessageStreaming={isMessageStreaming}
+                        onCollapse={collapse}
+                        onExpand={expand}
+                      />
                     </Box>
-                  );
-                })}
-              </Virtualizer>
-            </MessageAuthorNamesContext>
+                  </Box>
+                );
+              })}
+            </Virtualizer>
           )}
         </div>
         {showJump ? (

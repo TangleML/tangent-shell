@@ -86,9 +86,9 @@ test("invite creates a detached human keyed by email, with memberships", async (
   });
 
   assert.equal(participant.id, "a@example.com");
-  assert.equal(participant.kind, "human");
   assert.equal(participant.presence, "detached");
-  const memberships = await service.membershipsOf(session.id, "a@example.com");
+  assert.equal(participant.kind, "human");
+  const memberships = await service.membershipsOf(session.id, participant.id);
   assert.deepEqual(
     memberships.map((m) => m.conversationId),
     ["prime"],
