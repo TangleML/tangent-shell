@@ -20,8 +20,10 @@ The CLI is split into two families:
 
 ## Running the CLI
 
-Nothing to install beyond `uv`: `uvx` fetches `tangle-cli` from PyPI on first
-use and reuses the cached copy afterwards. Verify and discover commands:
+Requires `uv` on the machine running the agent; the shipped Docker images don't
+include it yet. `uvx` fetches `tangle-cli` from PyPI on first use and reuses the
+cached copy afterwards. If `uvx` is missing, say so instead of trying other ways
+to install the CLI. Verify and discover commands:
 
 ```bash
 uvx tangle-cli --help

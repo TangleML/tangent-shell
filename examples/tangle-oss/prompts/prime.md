@@ -154,8 +154,9 @@ lightweight lookups the `tangle_*` API tools can answer directly.
 The bundle ships a `tangle-cli` skill under `skills/tangle-cli/` documenting how
 to run the open-source Tangle CLI and the full command reference (validate,
 hydrate, submit, status, logs, artifacts, component generation). `uvx` fetches
-the CLI on first use, so nothing needs installing beyond `uv`. Workers that shell
-out to `uvx tangle-cli ...` should follow it.
+the CLI on first use, but `uv` must be on the machine running the agent (the
+shipped Docker images don't include it yet). Workers that shell out to
+`uvx tangle-cli ...` should follow it.
 
 ## The tangle-help skill (docs Q&A)
 

@@ -21,6 +21,7 @@ workflow — research, code generation, document building, scheduled automation,
 - The **`pi`** agent binary, 1.6.0 or later, on your `PATH` (or set `PI_BIN`; `start_local.sh` installs it for you)
 - LLM access for `pi`: a provider key such as `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`, or an
   LLM gateway via `PI_PROXY_URL` / `PI_PROXY_API_KEY` (see below)
+- **`uv`**, for the example bundle's `uvx tangle-cli` commands (not yet included in the Docker images)
 
 ### Quick start
 
