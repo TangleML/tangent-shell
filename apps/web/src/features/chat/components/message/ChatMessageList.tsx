@@ -20,7 +20,10 @@ import { JumpToBottomButton } from "./JumpToBottomButton";
 import { buildSegments } from "./messageSegments";
 
 export interface MessageLinkProps {
-  getMessageLink?: (messageId: string) => string | undefined;
+  getMessageLink?: (
+    messageId: string,
+    target?: { sessionId?: string; agentId?: string },
+  ) => string | undefined;
   targetMessageId?: string;
 }
 

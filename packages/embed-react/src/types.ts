@@ -276,8 +276,11 @@ export interface TangentProviderElementLike extends HTMLElement {
 }
 
 export interface ChatMessageLinkProps {
-  /** Return the URL to copy for this message, or omit its copy-link action. */
-  getMessageLink?: (messageId: string) => string | undefined;
+  /** Build a message URL. Without a target, use this chat. A target with no agent opens its session's Prime. */
+  getMessageLink?: (
+    messageId: string,
+    target?: { sessionId?: string; agentId?: string },
+  ) => string | undefined;
   /** Scroll to this message when the thread has loaded. */
   targetMessageId?: string;
   /** On Prime, open the linked sub-agent through `onOpenAgent`. */

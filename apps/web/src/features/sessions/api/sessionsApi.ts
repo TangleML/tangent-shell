@@ -14,6 +14,7 @@ import type {
   RemoteEnvironmentInfo,
   Resource,
   Session,
+  SessionMention,
   UpdateSessionRequest,
   UploadFilesResponse,
   WorkflowView,
@@ -335,6 +336,27 @@ export async function markSessionViewed(id: string): Promise<void> {
   if (!res.ok) {
     throw new Error(`Failed to mark session viewed (status ${res.status})`);
   }
+}
+
+export async function getSessionMentions(
+  sessionId: string,
+): Promise<SessionMention[]> {
+  const { mentions } = await parseJson<{ mentions: SessionMention[] }>(
+    await apiFetch(`/api/sessions/${sessionId}/mentions`),
+  );
+  return mentions;
+}
+
+export async function markMentionsViewed(
+  sessionId: string,
+  messageIds: string[],
+): Promise<void> {
+  const res = await apiFetch(`/api/sessions/${sessionId}/mentions/viewed`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ messageIds }),
+  });
+  if (!res.ok) throw new Error("Could not mark mentions as read");
 }
 
 export async function deleteSession(id: string): Promise<void> {

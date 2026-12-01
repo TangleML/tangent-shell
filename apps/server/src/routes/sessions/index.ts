@@ -36,6 +36,7 @@ import {
   type SessionCreateDeps,
   uploadFiles,
 } from "./handlers.ts";
+import { registerMentionRoutes } from "./mentions.ts";
 import { registerParticipantRoutes } from "./participants.ts";
 import { registerPinRoutes } from "./pins.ts";
 import { registerResourceRoutes } from "./resources.ts";
@@ -210,6 +211,7 @@ export function createSessionsRouter(
   registerSessionItemRoutes(router, store, pi, triggerEngine);
   registerSessionUsageRoute(router, store, usage, runStore);
   registerSessionActivityRoutes(router, store);
+  registerMentionRoutes(router, store, participants);
   registerBundleRoutes(router, {
     store,
     pi,

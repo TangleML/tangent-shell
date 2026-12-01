@@ -87,8 +87,16 @@ export function filterMentionCandidates(
  * captures the whole token; normalization makes it resolve back to the
  * candidate's id.
  */
-export function mentionToken(candidate: MentionCandidate): string {
-  return `@${candidate.name.replace(/\s+/g, "")}`;
+export function mentionToken(
+  candidate: MentionCandidate,
+  roster: MentionCandidate[],
+): string {
+  const sameName = roster.some(
+    (other) =>
+      other.id !== candidate.id &&
+      normalize(other.name) === normalize(candidate.name),
+  );
+  return `@${sameName ? candidate.id : candidate.name.replace(/\s+/g, "")}`;
 }
 
 /** Replaces the active mention's trigger and query with `token`. */
