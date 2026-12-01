@@ -44,7 +44,7 @@ test("treats an empty value as unset", () => {
   assert.match(warnings[0], /PI_PROXY_API_KEY is not/);
 });
 
-test("with a model catalog, warns that gateway requests carry no key", () => {
+test("with a model catalog, warns only when the gateway key is missing", () => {
   const catalogs: Record<string, string>[] = [
     { TANGENT_MODEL_CATALOG_FILE: "/etc/tangent/models.json" },
     { TANGENT_MODEL_CATALOG_URL: "https://tangle.example.com/api/models" },
@@ -57,5 +57,9 @@ test("with a model catalog, warns that gateway requests carry no key", () => {
     assert.equal(warnings.length, 1);
     assert.match(warnings[0], /requests will carry no API key/);
     assert.doesNotMatch(warnings[0], /directly/);
+    assert.deepEqual(
+      warningsFor({ ...catalog, PI_PROXY_API_KEY: "gateway-key" }),
+      [],
+    );
   }
 });
