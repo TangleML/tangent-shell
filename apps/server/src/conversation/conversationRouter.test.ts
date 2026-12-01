@@ -5,6 +5,7 @@ import {
   type ChatAuthor,
   type ChatMessage,
   connectorFor,
+  DEFAULT_USER,
   PI_AGENT,
 } from "@tangent/shared/contracts.ts";
 import type { Server } from "socket.io";
@@ -447,6 +448,27 @@ const RAN_TRAIN = {
   content: "- Train",
 } as ChatMessage;
 
+test("agents receive the original message ID for each signed-in person's request", async () => {
+  const h = makeRouter();
+  await withWorker(h.sessions);
+  for (const [name, id] of [
+    ["Ada", "ada@example.com"],
+    ["Sam", "sam@example.com"],
+  ]) {
+    const { message } = await h.router.post({
+      sessionId: "s1",
+      conversationId: "sub-1",
+      author: { kind: "human", id, name },
+      content: "Run this pipeline",
+      mentions: ["sub-1"],
+    });
+    assert.equal(
+      h.delivered.at(-1)?.text.split("\n", 1)[0],
+      `[request_message_id: ${message.id}]`,
+    );
+  }
+});
+
 test("a slash command's result is shown to the room but wakes no one", async () => {
   const h = makeRouter();
   await withWorker(h.sessions);
@@ -473,7 +495,7 @@ test("the conversation's agent is sent command results with its next message, on
     h.router.post({
       sessionId: "s1",
       conversationId: "sub-1",
-      author: ADA,
+      author: { ...ADA, id: DEFAULT_USER.email },
       content,
       mentions: ["sub-1"],
     });
@@ -511,7 +533,7 @@ test("command results wait for the next message the agent actually gets", async 
     h.router.post({
       sessionId: "s1",
       conversationId: "sub-1",
-      author: ADA,
+      author: { ...ADA, id: DEFAULT_USER.email },
       content,
       mentions: ["sub-1"],
     });
