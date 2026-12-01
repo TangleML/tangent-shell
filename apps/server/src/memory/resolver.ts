@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import type { MemoryBinding } from "@tangent/shared/contracts.ts";
+import type { MemoryBinding, Session } from "@tangent/shared/contracts.ts";
 
 import type { SessionStore } from "../store/sessionStore.ts";
 import {
@@ -279,7 +279,7 @@ function buildLeafSafely(
 export class MemoryResolver {
   private readonly simpleMd: SimpleMdMemory;
   private readonly sessions?: SessionStore;
-  private readonly mountedFolders?: MountedFolders;
+  private readonly mountedFolders: MountedFolders;
   private readonly bundleKb?: BundleKbRegistry;
 
   /**
@@ -292,7 +292,7 @@ export class MemoryResolver {
   constructor(
     simpleMd: SimpleMdMemory,
     sessions?: SessionStore,
-    mountedFolders?: MountedFolders,
+    mountedFolders: MountedFolders = async () => [],
     bundleKb?: BundleKbRegistry,
   ) {
     this.simpleMd = simpleMd;
@@ -302,8 +302,16 @@ export class MemoryResolver {
   }
 
   /** SimpleMD-only resolution (session + global); no async store lookups. */
-  resolveDefault(sessionId: string, rootPath: string): ResolvedMemory {
-    return new ResolvedMemory(this.simpleMd, { sessionId, rootPath });
+  resolveDefault(
+    sessionId: string,
+    rootPath: string,
+    sessionOnly = true,
+  ): ResolvedMemory {
+    return new ResolvedMemory(this.simpleMd, {
+      sessionId,
+      rootPath,
+      sessionOnly,
+    });
   }
 
   /**
@@ -313,35 +321,32 @@ export class MemoryResolver {
    * no binding, or the binding adds nothing and drops nothing.
    */
   async resolve(sessionId: string, rootPath: string): Promise<ResolvedMemory> {
-    const binding = await this.sessions?.getSessionMemory(sessionId);
-    if (!binding) return this.resolveDefault(sessionId, rootPath);
-
-    const mounts = (await this.mountedFolders?.(sessionId)) ?? [];
-    const bundleKb = await this.bundleKbFor(binding, sessionId);
+    if (!this.sessions) return this.resolveDefault(sessionId, rootPath);
+    const session = await this.sessions.getSession(sessionId);
+    const sessionOnly = session?.accessPolicy !== "open";
+    const binding = await this.sessions.getSessionMemory(sessionId);
+    if (!binding) return this.resolveDefault(sessionId, rootPath, sessionOnly);
+    const ctx = { sessionId, rootPath, sessionOnly };
+    // A mounted note is edited with file tools. A mounted pi-memory store also
+    // writes summaries on shutdown. In a restricted session, resolve both
+    // within its own workspace, even when an older binding points into a mount.
+    if (sessionOnly) return this.resolveBinding(binding, ctx, [], undefined);
     return this.resolveBinding(
       binding,
-      { sessionId, rootPath },
-      mounts,
-      bundleKb,
+      ctx,
+      await this.mountedFolders(sessionId),
+      this.bundleKbFor(binding, session),
     );
   }
 
-  /** The session's bundle knowledge base, looked up only when the binding asks for it. */
-  private async bundleKbFor(
+  private bundleKbFor(
     binding: MemoryBinding,
-    sessionId: string,
-  ): Promise<MemoryBackend | undefined> {
-    if (!this.bundleKb || countLeaves(binding, "bundle-kb") === 0) {
+    session: Session,
+  ): MemoryBackend | undefined {
+    const id = session.config?.id;
+    if (!id || !this.bundleKb || !countLeaves(binding, "bundle-kb"))
       return undefined;
-    }
-    const bundleId = await this.bundleIdOf(sessionId);
-    return bundleId ? buildBundleKnowledge(this.bundleKb, bundleId) : undefined;
-  }
-
-  /** The manifest id of the bundle the session was created from, if any. */
-  private async bundleIdOf(sessionId: string): Promise<string | undefined> {
-    const session = await this.sessions?.getSession(sessionId);
-    return session?.config?.id;
+    return buildBundleKnowledge(this.bundleKb, id);
   }
 
   /** SimpleMD composed with what the binding builds and a notice for what it drops. */

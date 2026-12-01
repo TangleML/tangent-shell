@@ -113,6 +113,11 @@ test("a session in the same project finds and reads the story", async () => {
     target: `[${storyId.slice(0, 8)}]`,
   });
   assert.equal(read.status, 200);
+  assert.ok(
+    (read.body as { text: string }).text.includes(
+      `message://${storyId}/${storyId}-1`,
+    ),
+  );
   assert.match((read.body as { text: string }).text, /dragon named Ember/);
 });
 
@@ -186,4 +191,45 @@ test("an untagged session is refused even for an untagged sibling", async () => 
     query: "dragon",
   });
   assert.deepEqual(search.body, { hits: [] });
+});
+
+test("restricted sibling chats are omitted from summaries, search, and transcript reads", async () => {
+  const { store, get } = await serve();
+  const author = {
+    email: "alice@example.test",
+    first_name: "Alice",
+    last_name: "A",
+  };
+  const privateChat = await store.createSession({
+    tags: ["projectId:A"],
+    user: author,
+  });
+  await store.updateSession(privateChat.id, { accessPolicy: "restricted" });
+  writeFileSync(
+    path.join(privateChat.rootPath, "MEMORY.md"),
+    "Private session note.",
+  );
+  const current = await store.createSession({
+    tags: ["projectId:A"],
+    user: author,
+  });
+  for (const policy of ["open", "restricted"] as const) {
+    await store.updateSession(current.id, { accessPolicy: policy });
+    assert.deepEqual((await get("/related", { sessionId: current.id })).body, {
+      sessions: [],
+    });
+    assert.deepEqual(
+      (await get("/search", { sessionId: current.id, query: "note" })).body,
+      { hits: [] },
+    );
+    assert.equal(
+      (
+        await get("/transcript", {
+          sessionId: current.id,
+          target: privateChat.id,
+        })
+      ).status,
+      403,
+    );
+  }
 });

@@ -22,6 +22,7 @@ import { useHostExtensions } from "@/shared/lib/hostSlots";
 import {
   artifactPath,
   isArtifactsLink,
+  messageSourcePath,
   protocolOf,
   resolveUrl,
 } from "@/shared/lib/markdown/artifact";
@@ -202,7 +203,7 @@ function parsePromptHref(href: string | undefined): string | undefined {
  */
 function makeUrlTransform(anchorProtocols: ReadonlySet<string>) {
   return (url: string): string => {
-    if (url.startsWith(PROMPT_SCHEME)) return url;
+    if (url.startsWith(PROMPT_SCHEME) || messageSourcePath(url)) return url;
     const proto = protocolOf(url);
     if (proto && anchorProtocols.has(proto)) return url;
     return defaultUrlTransform(url);
@@ -459,8 +460,10 @@ function MdAnchor({ href, title, children, node }: AnchorProps) {
   const safetyBase =
     artifactBaseUrl ??
     (sessionId ? apiUrl(`/api/sessions/${sessionId}/files`) : undefined);
-  const fixedHref =
-    safetyBase != null && typeof href === "string" && isArtifactsLink(href)
+  const sourcePath = typeof href === "string" && messageSourcePath(href);
+  const fixedHref = sourcePath
+    ? apiUrl(sourcePath)
+    : safetyBase != null && typeof href === "string" && isArtifactsLink(href)
       ? (resolveUrl(href, safetyBase) ?? href)
       : href;
   const link = (

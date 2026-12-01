@@ -34,6 +34,7 @@ type SendFn = (
 
 interface PrimeChatPanelProps {
   sessionId: string;
+  targetMessageId?: string;
   /** The orchestrator's home Conversation this panel sends/aborts against. */
   primaryConversationId: string;
   messages: ChatMessage[];
@@ -63,6 +64,7 @@ interface PrimeChatPanelProps {
 
 export function PrimeChatPanel({
   sessionId,
+  targetMessageId,
   primaryConversationId,
   messages,
   currentAuthorId,
@@ -92,6 +94,7 @@ export function PrimeChatPanel({
       <BlockStack grow>
         <ChatMessageList
           sessionId={sessionId}
+          targetMessageId={targetMessageId}
           messages={messages}
           currentAuthorId={currentAuthorId}
           primaryConversationId={primaryConversationId}

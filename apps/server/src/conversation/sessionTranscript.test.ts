@@ -126,16 +126,22 @@ test("the target must carry every selector of the current session", () => {
   assert.equal(canReadTranscript(currentAX, storyA), false);
 });
 
-test("a restricted target is readable only by a session with the same owner", () => {
+test("restricted history stays in its own chat even when another chat shares its owner", () => {
   const restricted = session({
     tags: ["projectId:A"],
+    id: "restricted",
     accessPolicy: "restricted",
     user: ALICE,
   });
   const byAlice = session({ tags: ["projectId:A"], user: ALICE });
   const byBob = session({ tags: ["projectId:A"], user: BOB });
   const anonymous = session({ tags: ["projectId:A"] });
-  assert.equal(canReadTranscript(byAlice, restricted), true);
+  assert.equal(canReadTranscript(restricted, restricted), true);
+  assert.equal(canReadTranscript(byAlice, restricted), false);
+  assert.equal(
+    canReadTranscript({ ...byAlice, accessPolicy: "restricted" }, restricted),
+    false,
+  );
   assert.equal(canReadTranscript(byBob, restricted), false);
   assert.equal(canReadTranscript(anonymous, restricted), false);
   assert.equal(
@@ -196,6 +202,7 @@ test("search matches every term, most recently used session first", () => {
       [storyA.id, 2],
     ],
   );
+  assert.equal(hits[1].source, `message://${storyA.id}/m2`);
   assert.equal(hits[1].author, "Prime (agent)");
   assert.match(hits[1].snippet, /dragon named Ember/);
   assert.equal(searchTranscripts(entries, "dragon", 1).length, 1);
@@ -223,13 +230,19 @@ test("transcripts page from a seq and never include reasoning", () => {
   assert.equal(first.shown, 2);
   assert.equal(first.total, 5);
   assert.equal(first.nextFromSeq, 3);
-  assert.match(first.text, /^#1 Alice \(human\): line 1/);
+  assert.match(
+    first.text,
+    /^\[#1\]\(message:\/\/s\/m1\) Alice \(human\): line 1/,
+  );
   assert.doesNotMatch(first.text, /private reasoning/);
 
   const last = formatTranscript(messages, { fromSeq: 4 });
   assert.equal(last.shown, 2);
   assert.equal(last.nextFromSeq, undefined);
-  assert.match(last.text, /#5 Alice \(human\): line 5$/);
+  assert.match(
+    last.text,
+    /\[#5\]\(message:\/\/s\/m5\) Alice \(human\): line 5$/,
+  );
 });
 
 test("a page stops at the character cap but always holds one message", () => {

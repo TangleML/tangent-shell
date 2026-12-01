@@ -16,8 +16,7 @@ import type { SessionStore } from "../store/sessionStore.ts";
  */
 export const TRANSCRIPT_REFUSAL =
   "Refused: that session is not readable from this one. Only sessions that " +
-  "carry every selector of this session (and, when restricted, share its " +
-  "owner) can be read.";
+  "are open and carry every selector of this session can be recalled.";
 
 /** The shortest id prefix accepted: the length pi-memory stamps entries with. */
 const MIN_REF_LENGTH = 8;
@@ -32,14 +31,13 @@ const TRANSCRIPT_MAX_CHARS = 40_000;
 
 /**
  * Whether `current` may read `target`'s transcript: `current` carries at least
- * one selector, `target` carries every one of them, and a restricted `target`
- * shares `current`'s owner.
+ * one selector and `target` carries all of them. A copied answer persists
+ * when people later join its destination, so restricted history stays in its chat.
  */
 export function canReadTranscript(current: Session, target: Session): boolean {
   if (current.tags.length === 0) return false;
   if (!current.tags.every((tag) => target.tags.includes(tag))) return false;
-  if (target.accessPolicy !== "restricted") return true;
-  return target.user?.email === current.user?.email;
+  return target.accessPolicy === "open" || target.id === current.id;
 }
 
 /** The sessions `current` may read, in their given order. */
@@ -139,8 +137,14 @@ export interface TranscriptHit {
   sessionName: string;
   updatedAt: string;
   seq: number;
+  source: string;
   author: string;
   snippet: string;
+}
+
+/** The host resolves this reference into the URL of the original Prime message. */
+function messageSource(sessionId: string, messageId: string): string {
+  return `message://${encodeURIComponent(sessionId)}/${encodeURIComponent(messageId)}`;
 }
 
 function authorLabel(message: ChatMessage): string {
@@ -177,6 +181,7 @@ function sessionHits(entry: TranscriptEntry, terms: string[]): TranscriptHit[] {
         sessionName: session.name,
         updatedAt: session.updatedAt,
         seq: message.seq,
+        source: messageSource(session.id, message.id),
         author: authorLabel(message),
         snippet: snippetAround(message.content, lower.indexOf(terms[0])),
       },
@@ -215,7 +220,8 @@ export interface TranscriptPage {
 }
 
 function formatMessage(message: ChatMessage): string {
-  const line = `#${message.seq} ${authorLabel(message)}: ${message.content}`;
+  const source = messageSource(message.sessionId, message.id);
+  const line = `[#${message.seq}](${source}) ${authorLabel(message)}: ${message.content}`;
   return truncate(line, TRANSCRIPT_MAX_CHARS);
 }
 
