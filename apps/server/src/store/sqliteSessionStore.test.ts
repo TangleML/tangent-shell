@@ -792,3 +792,22 @@ test("pinning a file already in the catalog makes it an artifact", async () => {
   assert.equal(entry.kind, "artifact");
   assert.equal(entry.name, "Report");
 });
+
+test("concurrent title and access edits preserve the new project scope", async () => {
+  const store = newStore();
+  const chat = await store.createSession({
+    name: "First",
+    tags: ["projectId:old"],
+  });
+  await Promise.all([
+    store.updateSession(chat.id, {
+      accessPolicy: "restricted",
+      tags: ["projectId:new"],
+    }),
+    store.updateSession(chat.id, { name: "Renamed" }),
+  ]);
+  const saved = await store.getSession(chat.id);
+  assert.equal(saved?.accessPolicy, "restricted");
+  assert.deepEqual(saved?.tags, ["projectId:new"]);
+  assert.equal(saved?.name, "Renamed");
+});
