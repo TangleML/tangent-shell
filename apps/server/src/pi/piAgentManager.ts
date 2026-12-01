@@ -10,6 +10,7 @@ import {
   type MessageDelivery,
   RESTORABLE_STATUSES,
   type Run,
+  type RunId,
   type RunIngress,
   type SessionRunStatus,
   type SessionStatusPayload,
@@ -72,8 +73,10 @@ import {
   type AgentProcess,
   type AssistantDelta,
   type ConversationEventSink,
+  type OutgoingPrompt,
   type PiStdoutEvent,
   PRIME_AGENT_ID,
+  type SentPrompt,
   type SessionAgents,
 } from "./types.ts";
 import {
@@ -108,6 +111,8 @@ export type {
   SubagentUpdateHandler,
 } from "./types.ts";
 
+/** How many sessions with no agent running are remembered as having ended. */
+export const MAX_REMEMBERED_ENDS = 500;
 /**
  * Supervisor retry budget for auto-respawning a crashed Pi process. At most
  * {@link MAX_RESTARTS} respawns are attempted within a rolling
@@ -115,13 +120,10 @@ export type {
  * window resets the count); each attempt waits the matching
  * {@link RESTART_BACKOFF_MS} entry (the last value repeats for further attempts).
  */
-// Pi reports a retry in the same breath as the failed turn's end.
-const RETRY_NOTICE_GRACE_MS = 250;
-/** How many sessions with no agent running are remembered as having ended. */
-export const MAX_REMEMBERED_ENDS = 500;
 const MAX_RESTARTS = 3;
 const RESTART_WINDOW_MS = 60_000;
 const RESTART_BACKOFF_MS = [1_000, 2_000, 4_000];
+const UNKNOWN_PROVIDER_ERROR = /Unknown provider "/;
 
 const RESUME_NOTICE =
   "[Tangent: your process was restarted, so this session's earlier messages are " +
@@ -530,8 +532,8 @@ function warnMissingProxyEnv(): void {
   }
   if (!process.env.PI_PROXY_URL) {
     console.warn(
-      `[pi] PI_PROXY_URL is not set; the proxy-provider extension will default to ${PI_PROXY_URL}. ` +
-        "Set PI_PROXY_URL to point Pi at an LLM gateway, or set a provider key for direct access.",
+      "[pi] PI_PROXY_URL is not set. Set it to point Pi at an LLM gateway, " +
+        "or set a provider key for direct access.",
     );
   }
 }
@@ -822,7 +824,7 @@ function logSpawn(
       provider,
       model,
       thinking,
-      proxyUrl: PI_PROXY_URL,
+      proxyUrl: PI_PROXY_URL ?? null,
       hasProxyApiKey: Boolean(process.env.PI_PROXY_API_KEY),
       tools: tools.join(","),
       skills: extras.skillPaths,
@@ -1011,14 +1013,62 @@ function settledForKill(completed: boolean): SettledStatus {
 }
 
 /**
- * Maps a delivery mode to Pi's `streamingBehavior` for a mid-run message: only
- * an explicit steer nudges before the next LLM call; everything else (including
- * `"auto"`) queues as a follow-up so nothing is dropped.
+ * Maps a delivery mode to Pi's `streamingBehavior`, which applies only to a
+ * message that lands mid-run: only an explicit steer nudges before the next LLM
+ * call; everything else (including `"auto"`) queues as a follow-up so nothing
+ * is dropped.
  */
-function busyStreamingBehavior(
+function streamingBehavior(
   delivery: MessageDelivery,
-): "steer" | "followUp" {
+): SentPrompt["streamingBehavior"] {
   return delivery === "steer" ? "steer" : "followUp";
+}
+
+const DISPOSITIONS = ["started", "queued", "handled"] as const;
+
+/** What Pi says it did with a prompt, from its response. */
+function readDisposition(
+  data: unknown,
+): (typeof DISPOSITIONS)[number] | undefined {
+  if (typeof data !== "object" || data === null || !("disposition" in data)) {
+    return undefined;
+  }
+  const { disposition } = data;
+  return DISPOSITIONS.find((known) => known === disposition);
+}
+
+/**
+ * Forgets the prompts Pi queued, or is about to, as it clears its queue, so
+ * their answers are ignored.
+ */
+function forgetQueuedPrompts(agent: AgentProcess): void {
+  for (const [id, { prompt }] of agent.sent) {
+    if (!prompt.runId) agent.sent.delete(id);
+  }
+}
+
+/**
+ * Writes `clear_queue` then `abort`. Pi keeps its queue across an abort and
+ * would fold it into the next prompt's run, so it is cleared too.
+ */
+function writeAbort(agent: AgentProcess): void {
+  agent.aborted = true;
+  agent.pendingAbortId = randomUUID();
+  forgetQueuedPrompts(agent);
+  for (const command of [
+    { id: randomUUID(), type: "clear_queue" },
+    { id: agent.pendingAbortId, type: "abort" },
+  ]) {
+    agent.child.stdin.write(`${JSON.stringify(command)}\n`);
+  }
+}
+
+/** Removes and returns the prompt a Pi `response` answers. */
+function takeSent(agent: AgentProcess, id: unknown): SentPrompt | undefined {
+  if (typeof id !== "string") return undefined;
+  const sent = agent.sent.get(id);
+  agent.sent.delete(id);
+  return sent?.prompt;
 }
 
 /** Builds a fresh roster entry around a just-spawned child, defaulting the
@@ -1043,9 +1093,11 @@ function buildAgentProcess(
     config,
     child,
     busy: false,
+    sent: new Map(),
+    heldPrompts: [],
     aborted: false,
+    pendingAbortId: null,
     modelFailed: false,
-    pendingEnd: null,
     currentMessageId: null,
     startEmitted: false,
     accum: "",
@@ -1054,6 +1106,7 @@ function buildAgentProcess(
     autoRelayToPrime: descriptor.autoRelayToPrime ?? true,
     lastActivity: null,
     intentionalKill: false,
+    unknownProvider: false,
     restartCount: supervision?.restartCount ?? 0,
     lastRestartAt: supervision?.lastRestartAt ?? null,
     resumeNoticePending: false,
@@ -1077,8 +1130,9 @@ export class PiAgentManager {
   private readonly memory: MemoryResolver;
   /**
    * The Runs this manager's agents work under. Pi is the authority on its own
-   * run boundaries (`agent_start` opens, `agent_end` settles), so it opens and
-   * settles them rather than having them inferred from the event stream.
+   * run boundaries (a run ends at `agent_settled`, however many turns it took),
+   * so the manager opens and settles them rather than having them inferred
+   * from the event stream.
    */
   private readonly runs: RunRegistry;
   /**
@@ -1508,8 +1562,8 @@ export class PiAgentManager {
     existing.intentionalKill = true;
     existing.child.kill();
     this.clearCutTurn(sessionId, existing);
-    // The killed process will never emit `agent_end`, so settle here: the turn
-    // we cut was stopped, not finished.
+    // The killed process will never emit `agent_settled`, so settle here: the
+    // turn we cut was stopped, not finished.
     this.runs.settleOpenFor(sessionId, existing.agentId, "cancelled");
 
     const agent = this.spawnAgent(
@@ -1715,7 +1769,8 @@ export class PiAgentManager {
    *
    * A message that finds the agent idle opens a Run with `ingress`; one that
    * finds it mid-run joins the Run in flight, because Pi folds a steer or
-   * follow-up into the turn it is already taking.
+   * follow-up into the run it is already taking. Pi's answer to the prompt
+   * corrects either guess (see {@link onPromptAnswered}).
    */
   sendToAgent(options: SendToAgentOptions): void {
     if (this.holdDuringMaintenance(options)) return;
@@ -1738,83 +1793,101 @@ export class PiAgentManager {
       return;
     }
 
-    if (!agent.busy) this.openRunFor(agent, options);
-
-    this.writePrompt(sessionId, agent, text, options.delivery ?? "auto");
-    this.notifyStatus(sessionId);
-  }
-
-  /** Opens the Run a message starts when it finds its agent idle. */
-  private openRunFor(agent: AgentProcess, options: SendToAgentOptions): void {
-    this.runs.open({
-      sessionId: options.sessionId,
-      participantId: options.agentId,
-      homeConversationId: agent.homeConversationId,
+    this.deliverPrompt(sessionId, agent, text, {
+      streamingBehavior: streamingBehavior(options.delivery ?? "auto"),
       ingress: options.ingress ?? "reaction",
       audienceParticipantId: options.audienceParticipantId,
     });
   }
 
+  /** Writes a prompt, opening its Run when it finds the agent idle. */
+  private deliverPrompt(
+    sessionId: string,
+    agent: AgentProcess,
+    text: string,
+    prompt: SentPrompt,
+  ): void {
+    // Pi would keep a prompt that lands while an abort finishes queued until
+    // some later prompt starts a run.
+    if (agent.aborted) {
+      agent.heldPrompts.push({ text, prompt });
+      return;
+    }
+    // Opened now rather than on Pi's answer, so admission sees the agent busy.
+    if (!agent.busy) prompt.runId = this.openRun(sessionId, agent, prompt);
+    this.writePrompt(sessionId, agent, text, prompt);
+    this.notifyStatus(sessionId);
+  }
+
+  /** Opens a Run for an agent, for the prompt it serves when there is one. */
+  private openRun(
+    sessionId: string,
+    agent: AgentProcess,
+    prompt?: SentPrompt,
+  ): RunId {
+    return this.runs.open({
+      sessionId,
+      participantId: agent.agentId,
+      homeConversationId: agent.homeConversationId,
+      ingress: prompt?.ingress ?? "reaction",
+      audienceParticipantId: prompt?.audienceParticipantId,
+    }).id;
+  }
+
   /**
-   * Writes a prompt to an agent's stdin, marking it busy. A prompt that arrives
-   * mid-stream carries a `streamingBehavior` (steer / follow-up); that field is
-   * only valid while streaming, so an idle agent gets a plain prompt.
+   * Writes a prompt to an agent's stdin, marking it busy. Every prompt carries
+   * a `streamingBehavior`: Pi ignores it when idle, and rejects a prompt without
+   * one while a run is in flight, which the manager can't always see.
    */
   private writePrompt(
     sessionId: string,
     agent: AgentProcess,
     text: string,
-    delivery: MessageDelivery,
+    prompt: SentPrompt,
   ): void {
-    const wasBusy = agent.busy;
+    const id = randomUUID();
     const message = agent.resumeNoticePending
       ? `${RESUME_NOTICE}\n\n${text}`
       : text;
     agent.resumeNoticePending = false;
     if (agent.role === "prime") this.markTranscript(sessionId);
-    const command: Record<string, unknown> = {
-      id: randomUUID(),
-      type: "prompt",
-      message,
-      ...(wasBusy
-        ? { streamingBehavior: busyStreamingBehavior(delivery) }
-        : {}),
-    };
 
     console.log(
       `[pi:${sessionId}:${agent.agentId}] prompt`,
       JSON.stringify({
         role: agent.role,
-        wasBusy,
-        delivery,
+        wasBusy: agent.busy,
+        streamingBehavior: prompt.streamingBehavior,
         textLength: message.length,
       }),
     );
 
+    agent.sent.set(id, { text, prompt });
     agent.busy = true;
-    agent.child.stdin.write(`${JSON.stringify(command)}\n`);
+    agent.child.stdin.write(
+      `${JSON.stringify({ id, type: "prompt", message, streamingBehavior: prompt.streamingBehavior })}\n`,
+    );
   }
 
   /**
    * Cancels a participant's in-progress Run by sending Pi's `abort` RPC command
-   * on stdin. The process stays alive and emits `agent_end`, which settles the
-   * Run as `cancelled` and resets state through the normal event flow. Returns
-   * false when there is nothing to cancel (unknown or idle agent), so the caller
-   * can tell a refusal from a cancellation. `aborted` is flagged so a
-   * half-finished sub-agent reply is not relayed back to Prime.
+   * on stdin. The process stays alive and emits `agent_settled`, which settles
+   * the Run as `cancelled` and resets state through the normal event flow.
+   * Returns false when there is nothing to cancel (unknown or idle agent), so
+   * the caller can tell a refusal from a cancellation. `aborted` is flagged so a
+   * half-finished sub-agent reply is not relayed back to Prime. An abort Pi has
+   * yet to settle or answer is not written again.
    */
   abort(sessionId: string, agentId: string): boolean {
     const agent = this.sessions.get(sessionId)?.agents.get(agentId);
     if (!agent || !agent.busy) return false;
+    if (agent.aborted && agent.pendingAbortId) return true;
 
-    agent.aborted = true;
     console.log(
       `[pi:${sessionId}:${agentId}] abort`,
       JSON.stringify({ role: agent.role }),
     );
-    agent.child.stdin.write(
-      `${JSON.stringify({ id: randomUUID(), type: "abort" })}\n`,
-    );
+    writeAbort(agent);
     return true;
   }
 
@@ -1833,7 +1906,6 @@ export class PiAgentManager {
     agent.intentionalKill = true;
     session.agents.delete(agentId);
     agent.child.kill();
-    this.clearPendingEnd(agent);
     this.runs.settleOpenFor(sessionId, agentId, settledForKill(completed));
     this.handlers.onSubagentUpdate(sessionId, toSubagentInfo(agent));
     this.notifyStatus(sessionId);
@@ -1924,7 +1996,6 @@ export class PiAgentManager {
 
   /** A killed agent won't end its turn itself, so what it left showing goes. */
   private clearCutTurn(sessionId: string, agent: AgentProcess): void {
-    this.clearPendingEnd(agent);
     if (agent.lastActivity) this.emitActivity(sessionId, agent, null);
   }
 
@@ -1934,7 +2005,6 @@ export class PiAgentManager {
     agent.currentMessageId = null;
     agent.intentionalKill = true;
     agent.child.kill();
-    this.clearPendingEnd(agent);
   }
 
   /** Registers the one listener told when a session is disposed. */
@@ -2124,24 +2194,21 @@ export class PiAgentManager {
     );
 
     child.stderr.on("data", (chunk: Buffer) => {
-      console.error(
-        `[pi:${sessionId}:${agent.agentId}] ${chunk.toString().trimEnd()}`,
-      );
+      const text = chunk.toString();
+      if (UNKNOWN_PROVIDER_ERROR.test(text)) agent.unknownProvider = true;
+      console.error(`[pi:${sessionId}:${agent.agentId}] ${text.trimEnd()}`);
     });
 
     child.on("error", (err) => {
       console.error(`[pi:${sessionId}:${agent.agentId}] failed to spawn:`, err);
-      this.failInFlight(sessionId, agent, err.message);
-      this.handleChildExit(sessionId, agent);
+      this.handleChildExit(sessionId, agent, err.message);
     });
 
     child.on("exit", (code, signal) => {
       console.log(
         `[pi:${sessionId}:${agent.agentId}] process exited (code=${code}, signal=${signal})`,
       );
-      this.clearPendingEnd(agent);
-      this.failInFlight(sessionId, agent, "Pi process exited unexpectedly.");
-      this.handleChildExit(sessionId, agent);
+      this.handleChildExit(sessionId, agent, "Pi process exited unexpectedly.");
     });
   }
 
@@ -2150,14 +2217,23 @@ export class PiAgentManager {
    * (deliberate kill, model change, dispose — or a slot already replaced by a
    * newer process) is dropped. A crash is auto-respawned with backoff until the
    * bounded retry budget is exhausted, after which the slot is marked terminal.
+   * The in-flight turn fails with `failure`, unless the respawn re-sends it.
    */
-  private handleChildExit(sessionId: string, agent: AgentProcess): void {
+  private handleChildExit(
+    sessionId: string,
+    agent: AgentProcess,
+    failure: string,
+  ): void {
     const session = this.sessions.get(sessionId);
-    // Ignore the exit if the session is gone or this process was already
-    // replaced in the roster (e.g. a model-change respawn).
-    if (!session || session.agents.get(agent.agentId) !== agent) return;
+    // The session is gone or this process was already replaced in the roster
+    // (e.g. a model-change respawn): only its turn is left to end.
+    if (!session || session.agents.get(agent.agentId) !== agent) {
+      this.failInFlight(sessionId, agent, failure);
+      return;
+    }
 
     if (agent.intentionalKill) {
+      this.failInFlight(sessionId, agent, failure);
       this.removeAgent(sessionId, agent, "killed");
       return;
     }
@@ -2167,11 +2243,53 @@ export class PiAgentManager {
       console.error(
         `[pi:${sessionId}:${agent.agentId}] supervisor gave up after ${MAX_RESTARTS} restarts`,
       );
+      this.failInFlight(sessionId, agent, failure);
       this.removeAgent(sessionId, agent, "error");
       return;
     }
 
-    this.scheduleRespawn(sessionId, session, agent, attempt);
+    this.respawnAfterCrash(sessionId, session, agent, attempt, failure);
+  }
+
+  /**
+   * Schedules a crashed agent's respawn. Pi rejects an unknown provider before
+   * it starts a turn, so the prompts it was sent never ran and go to the
+   * respawn on the default model; any other crash fails the in-flight turn.
+   */
+  private respawnAfterCrash(
+    sessionId: string,
+    session: SessionAgents,
+    agent: AgentProcess,
+    attempt: number,
+    failure: string,
+  ): void {
+    const config = this.respawnConfig(sessionId, agent);
+    const resend = config === agent.config ? [] : this.takeUnanswered(agent);
+    if (resend.length === 0) this.failInFlight(sessionId, agent, failure);
+    this.scheduleRespawn(sessionId, session, agent, attempt, config, resend);
+  }
+
+  /** Takes the prompts Pi never answered off a dead process, which then holds
+   * no turn for a later exit event to fail. */
+  private takeUnanswered(agent: AgentProcess): OutgoingPrompt[] {
+    const unanswered = [...agent.sent.values()];
+    agent.sent.clear();
+    agent.busy = false;
+    return unanswered;
+  }
+
+  /**
+   * The config a crashed agent comes back with: its own, unless Pi rejected the
+   * selected model's provider. A selection made against a deployment catalog
+   * this server does not load can never start, so that agent falls back to the
+   * server default model.
+   */
+  private respawnConfig(sessionId: string, agent: AgentProcess): AgentConfig {
+    if (!agent.unknownProvider || !agent.config.model) return agent.config;
+    console.warn(
+      `[pi:${sessionId}:${agent.agentId}] no provider serves "${agent.config.model}"; respawning with the default model`,
+    );
+    return { ...agent.config, model: undefined };
   }
 
   /**
@@ -2192,15 +2310,18 @@ export class PiAgentManager {
 
   /**
    * Removes the dead process from the roster and schedules a fresh spawn of the
-   * same agent (same id, name, template, config, auto-relay) after a backoff,
-   * carrying the attempt count forward so the budget keeps shrinking. The
-   * original in-flight task is not re-delivered.
+   * same agent (same id, name, template, auto-relay) with `config` after a backoff,
+   * carrying the attempt count forward so the budget keeps shrinking. Only the
+   * prompts in `resend` are written to the new process, each still serving the
+   * Run it opened; any other in-flight task is not re-delivered.
    */
   private scheduleRespawn(
     sessionId: string,
     session: SessionAgents,
     agent: AgentProcess,
     attempt: number,
+    config: AgentConfig,
+    resend: OutgoingPrompt[],
   ): void {
     const delay =
       RESTART_BACKOFF_MS[Math.min(attempt - 1, RESTART_BACKOFF_MS.length - 1)];
@@ -2221,7 +2342,6 @@ export class PiAgentManager {
       homeConversationId: agent.homeConversationId,
       autoRelayToPrime: agent.autoRelayToPrime,
     };
-    const { config } = agent;
 
     setTimeout(() => {
       const live = this.sessions.get(sessionId);
@@ -2232,6 +2352,7 @@ export class PiAgentManager {
         restartCount: attempt,
         lastRestartAt: Date.now(),
       });
+      this.resendTo(sessionId, agent.agentId, respawned, resend);
       if (!respawned) return;
       if (respawned.role === "subagent") {
         this.handlers.onSubagentUpdate(sessionId, toSubagentInfo(respawned));
@@ -2239,9 +2360,28 @@ export class PiAgentManager {
     }, delay).unref?.();
   }
 
+  /** Writes prompts to a respawned process, or fails the Runs they serve when
+   * it did not start. */
+  private resendTo(
+    sessionId: string,
+    agentId: string,
+    respawned: AgentProcess | undefined,
+    prompts: OutgoingPrompt[],
+  ): void {
+    if (prompts.length === 0) return;
+    if (!respawned) {
+      this.runs.settleOpenFor(sessionId, agentId, "failed");
+      return;
+    }
+    for (const { text, prompt } of prompts) {
+      this.writePrompt(sessionId, respawned, text, prompt);
+    }
+    this.notifyStatus(sessionId);
+  }
+
   /**
    * Per-event-type handlers, keyed by the Pi RPC `type`. Unmapped types
-   * (turn_* / response / extension_ui_request etc.) carry no chat-visible
+   * (turn_* / auto_retry_* / extension_ui_request etc.) carry no chat-visible
    * signal and are ignored. Defined as a field so dispatch stays a single
    * table lookup.
    */
@@ -2263,14 +2403,11 @@ export class PiAgentManager {
         this.onToolExecutionStart(sessionId, agent, event),
       queue_update: ({ sessionId, descriptor, event }) =>
         this.onQueueUpdate(sessionId, descriptor, event),
-      agent_end: ({ sessionId, agent, event }) =>
-        this.onAgentEnd(sessionId, agent, event),
-      auto_retry_start: ({ agent }) => this.clearPendingEnd(agent),
-      auto_retry_end: ({ sessionId, agent, event }) => {
-        if (event.success === false && agent.busy) {
-          this.finishRun(sessionId, agent);
-        }
-      },
+      agent_end: ({ sessionId, agent }) => this.onAgentEnd(sessionId, agent),
+      agent_settled: ({ sessionId, agent, event }) =>
+        this.onAgentSettled(sessionId, agent, event),
+      response: ({ sessionId, agent, event }) =>
+        this.onResponse(sessionId, agent, event),
     };
 
   /** Dispatches one parsed stdout line to the matching per-event handler. */
@@ -2290,21 +2427,17 @@ export class PiAgentManager {
     handler?.({ sessionId, agent, descriptor: toDescriptor(agent), event });
   }
 
-  /** Begins a run: marks the agent busy and shows the "thinking" indicator. */
+  /** Begins a turn: marks the agent busy and shows the "thinking" indicator. */
   private onAgentStart(sessionId: string, agent: AgentProcess): void {
-    // A turn we did not initiate (Pi starting work off its own queue) still gets
-    // a Run, so no stream is unattributable.
-    if (!this.runs.current(sessionId, agent.agentId)) {
-      this.runs.open({
-        sessionId,
-        participantId: agent.agentId,
-        homeConversationId: agent.homeConversationId,
-        ingress: "reaction",
-      });
+    // A turn no prompt started (an extension's, say) still gets a Run, so no
+    // stream is unattributable.
+    const current = this.runs.current(sessionId, agent.agentId);
+    if (current) {
+      this.adoptRun(agent, current.id);
+    } else {
+      this.openRun(sessionId, agent);
     }
-    this.clearPendingEnd(agent);
     agent.busy = true;
-    agent.aborted = false;
     agent.currentMessageId = null;
     agent.startEmitted = false;
     agent.accum = "";
@@ -2491,37 +2624,130 @@ export class PiAgentManager {
   }
 
   /**
-   * Pi ends the turn on a failed model call and only then says whether it is
-   * retrying, so that turn isn't final yet: the run stays open and the agent
-   * busy until Pi retries, gives up, or says nothing for a moment.
+   * Pi answers `started` before a prompt's turn, so a turn that starts while
+   * the prompt that opened its Run is unanswered isn't that prompt's, which
+   * will queue into it. The turn takes over the Run, so the prompt's answer
+   * can no longer settle it.
    */
-  private onAgentEnd(
+  private adoptRun(agent: AgentProcess, runId: RunId): void {
+    for (const { prompt } of agent.sent.values()) {
+      if (prompt.runId === runId) prompt.runId = undefined;
+    }
+  }
+
+  /** Applies Pi's answer to a command: a prompt's disposition, or an abort. */
+  private onResponse(
     sessionId: string,
     agent: AgentProcess,
     event: PiStdoutEvent,
   ): void {
-    const mayRetry =
-      agent.modelFailed && !agent.aborted && event.willRetry !== false;
-    if (!mayRetry) {
-      this.finishRun(sessionId, agent);
+    // Pi answers an abort once idle, which covers one that found no run. An
+    // earlier abort's late answer would release a newer abort's held prompts.
+    if (event.command === "abort") {
+      if (event.id !== agent.pendingAbortId) return;
+      agent.pendingAbortId = null;
+      this.onAbortAnswered(sessionId, agent, event);
       return;
     }
-    this.clearPendingEnd(agent);
-    if (event.willRetry) return;
-    agent.pendingEnd = setTimeout(
-      () => this.finishRun(sessionId, agent),
-      RETRY_NOTICE_GRACE_MS,
-    );
+    const prompt =
+      event.command === "prompt" ? takeSent(agent, event.id) : undefined;
+    if (prompt) this.onPromptAnswered(sessionId, agent, prompt, event);
   }
 
-  private clearPendingEnd(agent: AgentProcess): void {
-    if (agent.pendingEnd) clearTimeout(agent.pendingEnd);
-    agent.pendingEnd = null;
+  /**
+   * Follows a prompt to where Pi put it: a run of its own, the queue of the run
+   * in flight, or nowhere, when an extension command or input handler handled
+   * it or Pi rejected it.
+   */
+  private onPromptAnswered(
+    sessionId: string,
+    agent: AgentProcess,
+    prompt: SentPrompt,
+    event: PiStdoutEvent,
+  ): void {
+    if (!event.success) {
+      console.error(
+        `[pi:${sessionId}:${agent.agentId}] prompt rejected: ${String(event.error)}`,
+      );
+      this.dropPrompt(sessionId, agent, prompt, "failed");
+      return;
+    }
+    const disposition = readDisposition(event.data);
+    if (disposition === "handled") {
+      this.dropPrompt(sessionId, agent, prompt, "completed");
+    } else if (disposition === "started") {
+      this.onPromptStarted(sessionId, agent, prompt);
+    }
   }
 
-  /** Ends a run: clears busy + the activity indicator. */
-  private finishRun(sessionId: string, agent: AgentProcess): void {
-    this.clearPendingEnd(agent);
+  /**
+   * The prompt starts Pi's next run, so that run is its Run. A prompt written
+   * while the manager thought the agent busy, whose run had already settled,
+   * gets one of its own rather than an unattributed one.
+   */
+  private onPromptStarted(
+    sessionId: string,
+    agent: AgentProcess,
+    prompt: SentPrompt,
+  ): void {
+    const current = this.runs.current(sessionId, agent.agentId);
+    if (prompt.runId && current?.id === prompt.runId) return;
+    this.openRun(sessionId, agent, prompt);
+  }
+
+  /**
+   * Settles the Run a prompt opened when Pi started nothing for it, and frees
+   * the agent once no other Run or answer is outstanding.
+   */
+  private dropPrompt(
+    sessionId: string,
+    agent: AgentProcess,
+    prompt: SentPrompt,
+    status: SettledStatus,
+  ): void {
+    const current = this.runs.current(sessionId, agent.agentId);
+    const opened = current !== undefined && current.id === prompt.runId;
+    if (current && !opened) return;
+    // Freed before the Run settles, so a wake released on settle finds it idle.
+    agent.busy = agent.sent.size > 0;
+    if (opened) this.runs.settle(current.id, status);
+    this.notifyStatus(sessionId);
+  }
+
+  /**
+   * Frees an agent the abort left with no run, whose forgotten prompts' answers
+   * would otherwise never clear `busy`, then writes the prompts held meanwhile.
+   * A run still open, as after a failed abort, releases them when it settles.
+   */
+  private onAbortAnswered(
+    sessionId: string,
+    agent: AgentProcess,
+    event: PiStdoutEvent,
+  ): void {
+    if (!event.success) {
+      console.error(
+        `[pi:${sessionId}:${agent.agentId}] abort rejected: ${String(event.error)}`,
+      );
+    }
+    if (this.runs.current(sessionId, agent.agentId)) return;
+    agent.busy = agent.sent.size > 0;
+    this.notifyStatus(sessionId);
+    this.releaseHeldPrompts(sessionId, agent);
+  }
+
+  /** Ends an abort, writing the prompts held while it landed. */
+  private releaseHeldPrompts(sessionId: string, agent: AgentProcess): void {
+    agent.aborted = false;
+    for (const { text, prompt } of agent.heldPrompts.splice(0)) {
+      this.deliverPrompt(sessionId, agent, text, prompt);
+    }
+  }
+
+  /**
+   * Ends a turn. Pi's run, and so the Run, may go on to another: a retry,
+   * compaction, or a follow-up queued as the turn ended.
+   */
+  private onAgentEnd(sessionId: string, agent: AgentProcess): void {
     console.log(
       `[pi:${sessionId}:${agent.agentId}] agent_end`,
       JSON.stringify({
@@ -2530,15 +2756,28 @@ export class PiAgentManager {
         aborted: agent.aborted,
       }),
     );
-
-    const cancelled = agent.aborted;
-    const failed = agent.modelFailed;
     agent.currentMessageId = null;
     agent.startEmitted = false;
     agent.accum = "";
     agent.thinkingAccum = "";
     agent.lastFinalContent = "";
-    agent.busy = false;
+  }
+
+  /**
+   * Ends Pi's run, which can span several turns. Clears busy + the activity
+   * indicator, and settles the Run.
+   */
+  private onAgentSettled(
+    sessionId: string,
+    agent: AgentProcess,
+    event: PiStdoutEvent,
+  ): void {
+    const cancelled = agent.aborted || event.aborted === true;
+    const failed = agent.modelFailed;
+    // A prompt Pi has yet to answer may still start a run.
+    agent.busy = agent.sent.size > 0;
+    // Cleared before the Run settles, so a wake released on settle goes to Pi
+    // and opens its own Run ahead of the prompts held during the abort.
     agent.aborted = false;
     agent.modelFailed = false;
 
@@ -2551,8 +2790,9 @@ export class PiAgentManager {
       agent.agentId,
       cancelled ? "cancelled" : failed ? "failed" : "completed",
     );
-    // After settling, so the lobby hears once how the turn ended.
+    // After settling, so the lobby hears once how the run ended.
     this.notifyStatus(sessionId);
+    this.releaseHeldPrompts(sessionId, agent);
   }
 
   /**

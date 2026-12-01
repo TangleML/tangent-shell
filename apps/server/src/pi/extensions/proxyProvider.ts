@@ -13,7 +13,7 @@
  *
  * - Gateway — when both `PI_PROXY_URL` and `PI_PROXY_API_KEY` are set, every
  *   provider is routed through that single proxy via its per-vendor sub-paths
- *   (the Shopify llm-gateway layout). This is the deployed default.
+ *   (`/v1`, `/apis/anthropic`, `/apis/google/v1`, `/vendors/<vendor>/...`).
  * - Direct — when either is missing, each provider is registered straight
  *   against its own public API using the well-known key/base-URL env vars
  *   (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, …). This lets a plain checkout talk
@@ -30,6 +30,17 @@ const PROXY_API_KEY = process.env.PI_PROXY_API_KEY ?? "";
 // A gateway needs both an endpoint and its credential; without either we fall
 // back to talking to each provider's public API directly.
 const useGateway = PROXY_URL !== "" && PROXY_API_KEY !== "";
+
+/**
+ * The catalog carries no per-model request settings, which Pi otherwise takes
+ * from its own model records. Without adaptive thinking Pi sends the budget
+ * format current Claude models reject; strict tool schemas match what Pi's
+ * records enable for every Claude model.
+ */
+const ANTHROPIC_CATALOG_COMPAT = {
+  forceAdaptiveThinking: true,
+  supportsStrictTools: true,
+};
 
 /**
  * Registers providers from a deployment-supplied model catalog, routed through
@@ -51,6 +62,10 @@ function registerCatalogProviders(pi: ExtensionAPI, catalogJson: string): void {
       contextWindow: model.contextWindow,
       maxTokens: model.maxOutputTokens,
       thinkingLevelMap: model.thinkingLevelMap,
+      compat:
+        model.api === "anthropic-messages"
+          ? ANTHROPIC_CATALOG_COMPAT
+          : undefined,
       // Costs are unspecified by this deployment contract, not known to be free.
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     });
