@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 
+import type { UserIdentity } from "@tangent/shared/contracts.ts";
+
 // Point the session root at a throwaway dir before importing modules that read
 // config at load time.
 const ROOT = mkdtempSync(path.join(tmpdir(), "session-recall-"));
@@ -32,8 +34,9 @@ async function seedSession(
   tags: string[],
   lines: string[],
   times?: string[],
+  user?: UserIdentity,
 ): Promise<string> {
-  const session = await store.createSession({ tags });
+  const session = await store.createSession({ tags, user });
   const prime = await store.recordAgent(session.id, {
     id: "prime",
     role: "prime",
@@ -200,11 +203,16 @@ test("restricted sibling chats are omitted from summaries, search, and transcrip
     first_name: "Alice",
     last_name: "A",
   };
-  const privateChat = await store.createSession({
-    tags: ["projectId:A"],
-    user: author,
-  });
-  await store.updateSession(privateChat.id, { accessPolicy: "restricted" });
+  const privateId = await seedSession(
+    store,
+    ["projectId:A"],
+    ["Private session note."],
+    undefined,
+    author,
+  );
+  await store.updateSession(privateId, { accessPolicy: "restricted" });
+  const privateChat = await store.getSession(privateId);
+  assert.ok(privateChat);
   writeFileSync(
     path.join(privateChat.rootPath, "MEMORY.md"),
     "Private session note.",
