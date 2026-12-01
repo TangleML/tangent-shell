@@ -16,12 +16,12 @@ import {
 } from "@tangent/shared/contracts.ts";
 import type { Server, Socket } from "socket.io";
 
+import { authorizedConversations } from "../conversation/authorizedConversations.ts";
 import type { PrimeSpawnOptions } from "../pi/piAgentManager.ts";
 import { InMemorySessionStore } from "../store/inMemorySessionStore.ts";
 import type { Membership } from "../store/membershipStore.ts";
 import type { SessionAgent } from "../store/sessionStore.ts";
 import {
-  authorizedConversations,
   type ChatHandlerDeps,
   handleChatMessage,
   registerChatHandlers,
