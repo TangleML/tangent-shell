@@ -5,7 +5,7 @@ import {
   humanAuthor,
   type MessageDelivery,
 } from "@tangent/shared/contracts";
-import { useCallback, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 
 import {
   busySubagentConversations,
@@ -30,7 +30,7 @@ import {
 
 export type { AgentModelSelection };
 
-const NOOP = () => {};
+const NOOP_SUBSCRIBE = () => () => {};
 
 function isConversationBusy(
   snapshot: SessionChatSnapshot,
@@ -51,13 +51,8 @@ export function useSessionChat(sessionId: string) {
   const user = useCurrentUser();
   const author = humanAuthor(user);
 
-  const subscribe = useCallback(
-    (listener: () => void) =>
-      sessionId ? subscribeToSessionChat(sessionId, listener) : NOOP,
-    [sessionId],
-  );
   const snapshot = useSyncExternalStore(
-    subscribe,
+    sessionId ? subscribeToSessionChat(sessionId) : NOOP_SUBSCRIBE,
     () => (sessionId ? peekSessionChat(sessionId) : EMPTY_SESSION_CHAT),
     () => EMPTY_SESSION_CHAT,
   );

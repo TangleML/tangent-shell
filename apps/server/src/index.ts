@@ -7,7 +7,6 @@ import express from "express";
 import { Server as SocketIOServer } from "socket.io";
 
 import { A2aPeerGateway } from "./a2a/a2aPeerGateway.ts";
-import { createDevCollaborator } from "./auth/devCollaborator.ts";
 import { EMBED_ALLOWED_ORIGINS, MAX_JSON_BODY_BYTES, PORT } from "./config.ts";
 import { createConnectorRegistry } from "./connectors/connectorRegistry.ts";
 import { AdmissionEngine } from "./conversation/admission.ts";
@@ -52,7 +51,7 @@ import { createInternalResourcesRouter } from "./routes/internalResources.ts";
 import { createInternalSessionRouter } from "./routes/internalSession.ts";
 import { createInternalTriggersRouter } from "./routes/internalTriggers.ts";
 import { createMcpRelayRouter } from "./routes/mcp.ts";
-import { createMeRouter } from "./routes/me.ts";
+import { createDevCollaborator, createMeRouter } from "./routes/me.ts";
 import { createSessionsRouter } from "./routes/sessions/index.ts";
 import { createSharedFoldersRouter } from "./routes/sharedFolders.ts";
 import { RunRegistry } from "./runs/runRegistry.ts";

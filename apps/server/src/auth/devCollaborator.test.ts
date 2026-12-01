@@ -10,13 +10,10 @@ import {
   requireAdmin,
   requireBundleEditor,
 } from "../middleware/requireRole.ts";
-import { createMeRouter } from "../routes/me.ts";
+import { createDevCollaborator, createMeRouter } from "../routes/me.ts";
 import { resolveSocketAuthor } from "../sockets/chat.ts";
 import type { BundleEditorStore } from "../store/bundleEditorStore.ts";
-import {
-  createDevCollaborator,
-  devCollaboratorIdentity,
-} from "./devCollaborator.ts";
+import { devCollaboratorIdentity } from "./devCollaborator.ts";
 
 const editors: BundleEditorStore = {
   list: async () => [],

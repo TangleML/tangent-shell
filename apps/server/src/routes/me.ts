@@ -1,6 +1,7 @@
 import type { UserPermissions } from "@tangent/shared/contracts.ts";
 import { type Request, type Response, Router } from "express";
 
+import { issueDevCollaboratorToken } from "../auth/devCollaborator.ts";
 import { resolveUserIdentity } from "../auth/identity.ts";
 import { requestEmail, resolvePermissions } from "../auth/permissions.ts";
 import type { BundleEditorStore } from "../store/bundleEditorStore.ts";
@@ -46,4 +47,18 @@ export function createMeRouter(editors: BundleEditorStore): Router {
     handleGetPermissions(editors, req, res),
   );
   return router;
+}
+
+/** Issues the tab-scoped test identity used by the local development UI. */
+export function createDevCollaborator(req: Request, res: Response): void {
+  const token = issueDevCollaboratorToken(
+    req.headers,
+    req.socket.remoteAddress,
+    req.body,
+  );
+  if (token === null) {
+    res.sendStatus(404);
+    return;
+  }
+  res.set("Cache-Control", "no-store").status(201).json({ token });
 }
