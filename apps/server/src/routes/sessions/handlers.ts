@@ -524,11 +524,11 @@ async function applySessionState(
   deps: SessionUpdateDeps,
   session: Session,
   archived: boolean | undefined,
-  policyChanged: boolean,
+  policySet: boolean,
 ): Promise<void> {
   // Agents cache their memory plan from spawn. Reopen with the current
   // policy before another prompt can use the old shared store.
-  if (policyChanged || archived) {
+  if (policySet || archived) {
     for (const agentId of deps.pi.sleep(session.id)) {
       await deps.store.setAgentStatus(session.id, agentId, "detached");
     }
@@ -636,10 +636,6 @@ export async function handleUpdateSession(
   body: UpdateSessionInput,
   res: Response,
 ): Promise<void> {
-  const previous =
-    body.accessPolicy === undefined
-      ? undefined
-      : await deps.store.getSession(id);
   const session = await deps.store.updateSession(id, {
     name: body.name,
     archived: body.archived,
@@ -654,7 +650,7 @@ export async function handleUpdateSession(
     deps,
     session,
     body.archived,
-    previous !== undefined && previous.accessPolicy !== session.accessPolicy,
+    body.accessPolicy !== undefined,
   );
   res.json({ session });
 }
