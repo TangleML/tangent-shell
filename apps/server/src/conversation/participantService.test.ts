@@ -77,8 +77,12 @@ async function harness() {
   };
 }
 
-test("invite creates a detached human keyed by email, with memberships", async () => {
+test("a new invite starts detached and a later invite preserves away presence", async () => {
   const { service, session } = await harness();
+
+  const invited = await service.invite(session.id, { email: "a@example.com" });
+  assert.equal(invited.presence, "detached");
+  await service.setPresence(session.id, invited.id, "away");
 
   const participant = await service.invite(session.id, {
     email: "a@example.com",
@@ -86,9 +90,9 @@ test("invite creates a detached human keyed by email, with memberships", async (
   });
 
   assert.equal(participant.id, "a@example.com");
-  assert.equal(participant.presence, "detached");
   assert.equal(participant.kind, "human");
-  const memberships = await service.membershipsOf(session.id, participant.id);
+  assert.equal(participant.presence, "away");
+  const memberships = await service.membershipsOf(session.id, "a@example.com");
   assert.deepEqual(
     memberships.map((m) => m.conversationId),
     ["prime"],
