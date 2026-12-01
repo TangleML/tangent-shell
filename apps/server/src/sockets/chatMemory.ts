@@ -15,6 +15,7 @@ import {
   orchestratorIdentity,
 } from "../conversation/participantRegistry.ts";
 import type { ParticipantService } from "../conversation/participantService.ts";
+import { canWriteMemoryScope } from "../memory/simpleMd.ts";
 import type { MemoryManager } from "../pi/memory.ts";
 import type { SessionStore } from "../store/sessionStore.ts";
 import { roomFor } from "./rooms.ts";
@@ -90,7 +91,14 @@ export async function handleMemoryConfirm(
   if (!suggestion || suggestion.sessionId !== payload.sessionId) return;
 
   const session = await store.getSession(suggestion.sessionId);
-  if (!session) return;
+  if (
+    !session ||
+    !canWriteMemoryScope(
+      suggestion.scope,
+      session.accessPolicy === "restricted",
+    )
+  )
+    return;
 
   const result = memory.write(
     session.rootPath,
