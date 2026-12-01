@@ -2,7 +2,6 @@ import { createHash, randomBytes } from "node:crypto";
 import type { IncomingHttpHeaders } from "node:http";
 
 import type { UserIdentity } from "@tangent/shared/contracts.ts";
-import type { Request, Response } from "express";
 import { z } from "zod";
 
 import { HttpError } from "../middleware/errorHandler.ts";
@@ -46,19 +45,20 @@ function isLocalDevelopment(
   );
 }
 
-export function createDevCollaborator(req: Request, res: Response): void {
-  if (!isLocalDevelopment(req.headers, req.socket.remoteAddress)) {
-    res.sendStatus(404);
-    return;
-  }
-  const profile = profileSchema.safeParse(req.body);
+export function issueDevCollaboratorToken(
+  headers: IncomingHttpHeaders,
+  peer: string | undefined,
+  body: unknown,
+): string | null {
+  if (!isLocalDevelopment(headers, peer)) return null;
+  const profile = profileSchema.safeParse(body);
   if (!profile.success)
     throw new HttpError(400, "Enter a name and a valid email address");
   // Only the randomly generated secret determines the guest’s access.
   const raw = TOKEN_PREFIX + randomBytes(32).toString("hex");
-  const token =
-    raw + "~" + Buffer.from(JSON.stringify(profile.data)).toString("base64url");
-  res.set("Cache-Control", "no-store").status(201).json({ token });
+  return (
+    raw + "~" + Buffer.from(JSON.stringify(profile.data)).toString("base64url")
+  );
 }
 
 export function isDevCollaboratorEmail(email: string | undefined): boolean {
