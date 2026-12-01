@@ -145,7 +145,30 @@ function EmptyThread({ historyLoaded }: { historyLoaded: boolean }) {
   );
 }
 
-export function ChatMessageList({
+export function ChatMessageList(props: ChatMessageListProps) {
+  const { data: participants } = useSessionParticipants(props.sessionId);
+  const authorNames = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const person of participants ?? []) {
+      if (
+        person.kind === "human" &&
+        person.displayName &&
+        person.displayName !== person.id
+      ) {
+        names.set(person.id, person.displayName);
+      }
+    }
+    return names;
+  }, [participants]);
+
+  return (
+    <MessageAuthorNamesContext value={authorNames}>
+      <ChatMessageListContent {...props} />
+    </MessageAuthorNamesContext>
+  );
+}
+
+function ChatMessageListContent({
   sessionId,
   messages,
   currentAuthorId,
@@ -161,21 +184,6 @@ export function ChatMessageList({
   onTogglePinArtifact,
   isMessageStreaming,
 }: ChatMessageListProps) {
-  const { data: participants } = useSessionParticipants(sessionId);
-  const authorNames = useMemo(() => {
-    const names = new Map<string, string>();
-    for (const person of participants ?? []) {
-      if (
-        person.kind === "human" &&
-        person.displayName &&
-        person.displayName !== person.id
-      ) {
-        names.set(person.id, person.displayName);
-      }
-    }
-    return names;
-  }, [participants]);
-
   // Collapse state is ephemeral per view (not URL or server). Thinking-only
   // messages collapse by default once they finish streaming; `expandedIds`
   // records the user overriding that default, while `collapsedIds` records the
@@ -267,37 +275,35 @@ export function ChatMessageList({
           {rows.length === 0 ? (
             <EmptyThread historyLoaded={historyLoaded} />
           ) : (
-            <MessageAuthorNamesContext value={authorNames}>
-              <Virtualizer ref={virtualizerRef} onScroll={onScroll}>
-                {rows.map((row, index) => {
-                  const isLast = index === rows.length - 1;
-                  return (
-                    <Box
-                      key={row.key}
-                      paddingBlockStart={index === 0 ? "base" : undefined}
-                      paddingBlockEnd={isLast ? "base" : "lg"}
-                    >
-                      <RowContent
-                        row={row}
-                        sessionId={sessionId}
-                        currentAuthorId={currentAuthorId}
-                        primaryConversationId={primaryConversationId}
-                        activityAuthorName={activityAuthorName}
-                        activityAuthorRole={activityAuthorRole}
-                        bundleId={bundleId}
-                        onSendPrompt={onSendPrompt}
-                        onOpenArtifact={onOpenArtifact}
-                        pinnedPaths={pinnedPaths}
-                        onTogglePinArtifact={onTogglePinArtifact}
-                        isMessageStreaming={isMessageStreaming}
-                        onCollapse={collapse}
-                        onExpand={expand}
-                      />
-                    </Box>
-                  );
-                })}
-              </Virtualizer>
-            </MessageAuthorNamesContext>
+            <Virtualizer ref={virtualizerRef} onScroll={onScroll}>
+              {rows.map((row, index) => {
+                const isLast = index === rows.length - 1;
+                return (
+                  <Box
+                    key={row.key}
+                    paddingBlockStart={index === 0 ? "base" : undefined}
+                    paddingBlockEnd={isLast ? "base" : "lg"}
+                  >
+                    <RowContent
+                      row={row}
+                      sessionId={sessionId}
+                      currentAuthorId={currentAuthorId}
+                      primaryConversationId={primaryConversationId}
+                      activityAuthorName={activityAuthorName}
+                      activityAuthorRole={activityAuthorRole}
+                      bundleId={bundleId}
+                      onSendPrompt={onSendPrompt}
+                      onOpenArtifact={onOpenArtifact}
+                      pinnedPaths={pinnedPaths}
+                      onTogglePinArtifact={onTogglePinArtifact}
+                      isMessageStreaming={isMessageStreaming}
+                      onCollapse={collapse}
+                      onExpand={expand}
+                    />
+                  </Box>
+                );
+              })}
+            </Virtualizer>
           )}
         </div>
         {showJump ? (
