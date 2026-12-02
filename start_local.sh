@@ -3,7 +3,7 @@
 # start_local.sh — configure and run a local Tangent Shell out of the box.
 #
 # Takes a fresh checkout to a running shell:
-#   UI      http://127.0.0.1:9010   (Vite dev server)
+#   UI      http://127.0.0.1:5173   (Vite dev server; where the Tangle app looks for it)
 #   Server  http://127.0.0.1:8787   (orchestrator; proxied by the UI)
 #   Tangle  http://127.0.0.1:8000   (assumed Tangle API base)
 #
@@ -24,7 +24,7 @@ cd "$REPO_ROOT"
 
 # --- Tunables ----------------------------------------------------------------
 WEB_HOST="${WEB_HOST:-127.0.0.1}"
-WEB_PORT="${WEB_PORT:-9010}"
+WEB_PORT="${WEB_PORT:-5173}"
 SERVER_PORT="${SERVER_PORT:-8787}"
 TANGLE_API_URL="${TANGLE_API_URL:-http://127.0.0.1:8000}"
 TANGLE_BASE_URL="${TANGLE_BASE_URL:-$TANGLE_API_URL}"
