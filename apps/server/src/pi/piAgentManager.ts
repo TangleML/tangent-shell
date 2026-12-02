@@ -2181,6 +2181,13 @@ export class PiAgentManager {
     session.agents.set(descriptor.agentId, agent);
 
     this.wireChildStreams(sessionId, agent);
+    // Pi's default delivers one queued follow-up each time Prime would stop.
+    // Pi also saves this mode to its global settings, shared via HOME.
+    if (descriptor.role === "prime") {
+      child.stdin.write(
+        `${JSON.stringify({ id: randomUUID(), type: "set_follow_up_mode", mode: "all" })}\n`,
+      );
+    }
     this.notifyStatus(sessionId);
     return agent;
   }

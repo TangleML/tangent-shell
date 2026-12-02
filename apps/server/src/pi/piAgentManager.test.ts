@@ -541,6 +541,7 @@ function commands(child: FakeChild): {
   type: string;
   streamingBehavior?: string;
   message?: string;
+  mode?: string;
 }[] {
   return child.writes.map((line) => JSON.parse(line));
 }
@@ -1604,9 +1605,27 @@ test("every prompt tells Pi how to queue it, even one that finds the agent idle"
   sendPrime(h, "also", { delivery: "steer" });
 
   assert.deepEqual(
-    commands(child).map((command) => command.streamingBehavior),
+    commands(child)
+      .filter((command) => command.type === "prompt")
+      .map((command) => command.streamingBehavior),
     ["followUp", "steer"],
   );
+});
+
+test("Prime asks Pi for all queued follow-ups at once, from every spawn", async () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  const h = makeManager();
+  await h.pi.ensure("s1", "/tmp/s1");
+  h.pi.spawnSubagent("s1", { name: "Worker" });
+  h.spawns[0].child.crash();
+  mock.timers.tick(1_000);
+
+  const modes = h.spawns.map(({ child }) =>
+    commands(child)
+      .filter((command) => command.type === "set_follow_up_mode")
+      .map((command) => command.mode),
+  );
+  assert.deepEqual(modes, [["all"], [], ["all"]]);
 });
 
 test("a prompt Pi starts after its run settles opens its own Run", async () => {
@@ -1831,7 +1850,7 @@ test("aborting again while an abort lands writes nothing more", async () => {
   assert.deepEqual(
     commands(child)
       .map((command) => command.type)
-      .filter((type) => type !== "prompt"),
+      .filter((type) => type !== "prompt" && type !== "set_follow_up_mode"),
     ["clear_queue", "abort"],
   );
 });
