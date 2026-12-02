@@ -93,18 +93,41 @@ function failureText(error: unknown): string {
   return String(error);
 }
 
+/** Pi's error for a provider it holds no key for. Its own advice (`/login`, its
+ * docs on disk) is for Pi's interactive CLI, not an agent the shell spawned. */
+const MISSING_API_KEY = /\bNo API key found for ([a-z0-9][\w.-]*?)\.(?:\s|$)/i;
+
+const PROVIDER_API_KEY_VARIABLES: Record<string, string> = {
+  openai: "OPENAI_API_KEY",
+  anthropic: "ANTHROPIC_API_KEY",
+  google: "GEMINI_API_KEY",
+};
+
+function describeMissingApiKey(text: string): string | undefined {
+  const provider = MISSING_API_KEY.exec(text)?.[1];
+  if (!provider) return undefined;
+  const variable = PROVIDER_API_KEY_VARIABLES[provider.toLowerCase()];
+  const setKey = variable
+    ? `Set ${variable}`
+    : `Set an API key for ${provider}`;
+  return `No API key is set for ${provider}. ${setKey} where Tangent runs, or set both PI_PROXY_URL and PI_PROXY_API_KEY to use an LLM gateway, then restart Tangent.`;
+}
+
 /**
  * The reason a failed Run's cause carries: the settlement error's class and
  * message on one line, credentials redacted, cut to
  * {@link MAX_RUN_FAILURE_REASON} characters. Only a bounded window is redacted,
  * and it is redacted before the final cut, so a token straddling the limit
- * can't leak its head. `undefined` when there is nothing to say.
+ * can't leak its head. A missing provider key says how to set one instead.
+ * `undefined` when there is nothing to say.
  */
 export function describeRunFailure(error: unknown): string | undefined {
   let text = failureText(error)
     .slice(0, REDACTION_WINDOW)
     .replace(/\s+/g, " ")
     .trim();
+  const missingApiKey = describeMissingApiKey(text);
+  if (missingApiKey) return missingApiKey;
   for (const [pattern, replacement] of CREDENTIAL_PATTERNS) {
     text = text.replace(pattern, replacement);
   }
