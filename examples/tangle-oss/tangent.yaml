@@ -1,5 +1,5 @@
 schemaVersion: 1
-id: tangle-oss
+id: tangle
 name: Tangle OSS
 version: 1.0.0
 description: An open-source Tangle-aware assistant with Tangle API tools and scoped worker agents for everyday work with Tangle ML pipelines and runs, driven by the open-source Tangle CLI.

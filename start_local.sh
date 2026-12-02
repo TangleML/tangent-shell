@@ -28,7 +28,7 @@ WEB_PORT="${WEB_PORT:-9010}"
 SERVER_PORT="${SERVER_PORT:-8787}"
 TANGLE_API_URL="${TANGLE_API_URL:-http://127.0.0.1:8000}"
 TANGLE_BASE_URL="${TANGLE_BASE_URL:-$TANGLE_API_URL}"
-DEFAULT_BUNDLE_ID="${VITE_DEFAULT_SESSION_BUNDLE_ID:-tangle-oss}"
+DEFAULT_BUNDLE_ID="${VITE_DEFAULT_SESSION_BUNDLE_ID:-tangle}"
 PI_PKG="@earendil-works/pi-coding-agent"
 
 log()  { printf '\033[1;36m[start_local]\033[0m %s\n' "$*"; }

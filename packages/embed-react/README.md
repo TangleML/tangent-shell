@@ -36,7 +36,7 @@ function Embed() {
   async function start() {
     const { sessionId } = await newSession(
       "Draft a pipeline that ingests orders and flags anomalies.",
-      "tangle-oss", // agent bundle id
+      "tangle", // agent bundle id
       { model: "claude-sonnet", name: "Anomaly pipeline" },
     );
     setSessionId(sessionId);
@@ -128,7 +128,7 @@ const { newSession } = useTangent();
 
 const { sessionId } = await newSession(
   "Submit the orders pipeline.",
-  "tangle-oss",
+  "tangle",
   {
     name: "Orders pipeline",
     env: { TANGLE_ROOT_CONFIG: "{{uploadsPath}}/root-config.yaml" },
@@ -192,7 +192,7 @@ const { newSession, addResource } = useTangent();
 
 const { sessionId } = await newSession(
   "Draft a pipeline that ingests orders and flags anomalies.",
-  "tangle-oss",
+  "tangle",
   {
     name: "Anomaly pipeline",
     resources: [
@@ -353,7 +353,7 @@ const [sessionId, setSessionId] = useState<string | null>(null);
 
 useEffect(() => {
   // No opening prompt: the session starts idle and waits for the user.
-  newSession("", "tangle-oss", { name: "New project" }).then((s) =>
+  newSession("", "tangle", { name: "New project" }).then((s) =>
     setSessionId(s.sessionId),
   );
 }, []);
