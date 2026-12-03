@@ -85,7 +85,7 @@ Use the artifact's signed URL or local artifact path so both resolve.
 **Step 2 — Build.** After `DESIGN_READY`, spawn `spawn_subagent template: builder`
 with the builder brief as its task. The builder strictly implements the approved
 DAG (lightweight Python components, separate component YAML/source per step,
-explicit artifact wiring) and submits via the Tangle CLI (`uv run tangle sdk
+explicit artifact wiring) and submits via the Tangle CLI (`uvx tangle-cli sdk
 pipeline-runs submit ...`). Do NOT let it collapse the DAG into one task — a
 monolithic task is incorrect even if it validates/submits. It reports milestones
 with the markers `BUILDER_STARTED`, `FILES_CREATED`, `CORRECTED_DAG_READY`,

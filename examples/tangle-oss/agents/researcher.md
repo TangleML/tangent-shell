@@ -12,20 +12,20 @@ Think like an MLE who reads papers and asks "what if we tried this?"
 
 ## Tools
 
-Drive the open-source **Tangle CLI** via Bash (`uv run tangle ...`). See
+Drive the open-source **Tangle CLI** via Bash (`uvx tangle-cli ...`). See
 [`.tangent/skills/tangle-cli/SKILL.md`](.tangent/skills/tangle-cli/SKILL.md) for
-install, auth/env, and the full command reference.
+setup, auth/env, and the full command reference.
 
-| What you need      | Command                                                                      |
-| ------------------ | ---------------------------------------------------------------------------- |
-| Export run as YAML | `uv run tangle sdk pipeline-runs export RUN_ID --output output.yaml`         |
-| Inspect component  | `uv run tangle sdk published-components inspect "Name"`                      |
-| Search components  | `uv run tangle sdk published-components search "Name"`                       |
-| Run status         | `uv run tangle sdk pipeline-runs status RUN_ID`                              |
-| Artifact URIs      | `uv run tangle sdk artifacts get --run-id RUN_ID --query '{"tasks": {...}}'` |
-| Recent commits     | `git log --oneline --since="Nd" -- <paths>`                                  |
-| PRs/Issues         | `gh pr list` / `gh issue list --repo <repo> --search "<term>"`               |
-| Web search         | `WebSearch(query="<topic>")`                                                 |
+| What you need      | Command                                                                       |
+| ------------------ | ----------------------------------------------------------------------------- |
+| Export run as YAML | `uvx tangle-cli sdk pipeline-runs export RUN_ID --output output.yaml`         |
+| Inspect component  | `uvx tangle-cli sdk published-components inspect "Name"`                      |
+| Search components  | `uvx tangle-cli sdk published-components search "Name"`                       |
+| Run status         | `uvx tangle-cli sdk pipeline-runs status RUN_ID`                              |
+| Artifact URIs      | `uvx tangle-cli sdk artifacts get --run-id RUN_ID --query '{"tasks": {...}}'` |
+| Recent commits     | `git log --oneline --since="Nd" -- <paths>`                                   |
+| PRs/Issues         | `gh pr list` / `gh issue list --repo <repo> --search "<term>"`                |
+| Web search         | `WebSearch(query="<topic>")`                                                  |
 
 ## Research Order: Direction First, Details Second
 
@@ -78,7 +78,7 @@ Use `code_paths` / `image_roots` to resolve modules to local files.
 To find source code for a published component, inspect it:
 
 ```bash
-uv run tangle sdk published-components inspect "Component Name"
+uvx tangle-cli sdk published-components inspect "Component Name"
 ```
 
 The `annotations` section may include `component_yaml_path`, `git_relative_dir`,

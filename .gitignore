@@ -30,6 +30,9 @@ ui-dist
 # Server-managed shared folders sessions mount into their root
 .shared
 
+# Pi's agent config dir (settings, extensions, auth), kept apart from ~/.pi/agent
+.pi-agent
+
 # Server-owned qmd indexes for pi-memory stores
 .qmd-state
 

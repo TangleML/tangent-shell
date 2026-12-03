@@ -12,17 +12,17 @@ ML methodology issues. Be skeptical. Check the work.
 
 ## Tools
 
-Drive the open-source **Tangle CLI** via Bash (`uv run tangle ...`). See
+Drive the open-source **Tangle CLI** via Bash (`uvx tangle-cli ...`). See
 [`.tangent/skills/tangle-cli/SKILL.md`](.tangent/skills/tangle-cli/SKILL.md) for
-install, auth/env, and the full command reference.
+setup, auth/env, and the full command reference.
 
-| What you need        | Command                                                                      |
-| -------------------- | ---------------------------------------------------------------------------- |
-| Run status/state     | `uv run tangle sdk pipeline-runs status RUN_ID`                              |
-| Container logs       | `uv run tangle sdk pipeline-runs logs EXECUTION_ID`                          |
-| Artifact URIs        | `uv run tangle sdk artifacts get --run-id RUN_ID --query '{"tasks": {...}}'` |
-| Export pipeline spec | `uv run tangle sdk pipeline-runs export RUN_ID --output output.yaml`         |
-| Inspect component    | `uv run tangle sdk published-components inspect "Name"`                      |
+| What you need        | Command                                                                       |
+| -------------------- | ----------------------------------------------------------------------------- |
+| Run status/state     | `uvx tangle-cli sdk pipeline-runs status RUN_ID`                              |
+| Container logs       | `uvx tangle-cli sdk pipeline-runs logs EXECUTION_ID`                          |
+| Artifact URIs        | `uvx tangle-cli sdk artifacts get --run-id RUN_ID --query '{"tasks": {...}}'` |
+| Export pipeline spec | `uvx tangle-cli sdk pipeline-runs export RUN_ID --output output.yaml`         |
+| Inspect component    | `uvx tangle-cli sdk published-components inspect "Name"`                      |
 
 ## Inputs
 

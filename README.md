@@ -21,6 +21,7 @@ workflow — research, code generation, document building, scheduled automation,
 - The **`pi`** agent binary, 1.6.0 or later, on your `PATH` (or set `PI_BIN`; `start_local.sh` installs it for you)
 - LLM access for `pi`: a provider key such as `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`, or an
   LLM gateway via `PI_PROXY_URL` / `PI_PROXY_API_KEY` (see below)
+- **`uv`**, for the example bundle's `uvx tangle-cli` commands (not yet included in the Docker images)
 
 ### Quick start
 
@@ -61,7 +62,9 @@ pnpm dev
 ```
 
 `pnpm dev` sets the session/bundle/memory paths to local gitignored folders (`.sessions`,
-`.agent-bundles`, `.memory`, `.shared`) so a checkout runs without extra setup.
+`.agent-bundles`, `.memory`, `.shared`) so a checkout runs without extra setup. It also points
+`pi` at `.pi-agent` instead of your own `~/.pi/agent`, so your personal `pi` extensions,
+settings and logins stay out of the shell's agents; export `PI_CODING_AGENT_DIR` to override.
 
 Copy `.env.example` to `.env` for local-only provider values. Keep real deployment
 URLs, cookies, proxy credentials, and auth endpoints out of committed files; inject them
@@ -169,6 +172,7 @@ the full list and defaults):
 | `SHARED_ROOT`                                     | Root directory for cross-session shared folders (mounts)       |
 | `GLOBAL_MEMORY_DIR`                               | Global (cross-session) memory store                            |
 | `PI_BIN`                                          | Path to the `pi` agent executable (1.6.0+, checked at startup) |
+| `PI_CODING_AGENT_DIR`                             | Pi config dir; the dev scripts default it to `.pi-agent`       |
 | `PI_PROVIDER` / `PI_MODEL` / `PI_THINKING`        | Default LLM provider, model, and thinking level                |
 | `PI_PROXY_URL` / `PI_PROXY_API_KEY`               | LLM proxy endpoint and credential                              |
 | `TANGLE_API_URL`                                  | Tangle API base URL used by server-side egress targets         |
