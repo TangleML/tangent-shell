@@ -22,6 +22,10 @@ import {
   type TakeOptions,
 } from "./deliveryQueue.ts";
 
+// A worker often sends its last report just after Prime ends its tab, so the
+// way back stays open long enough for that report to still reach Prime.
+const RETIRED_CHANNEL_GRACE_MS = 10 * 60_000;
+
 /** Display metadata a caller supplies when registering an external sub-agent. */
 export interface RegisterExternalSubagent {
   name: string;
@@ -103,8 +107,8 @@ function toInfo(subagent: ExternalSubagent): SubagentInfo {
  * driver pushes; outbound is a {@link DeliveryQueue} the driver drains, because
  * only the driver holds a route to the runtime — the server hands the work over
  * and the driver performs the last hop. The callback channel a far end dials
- * back on is opened here too, bound to the participant, and closed when the tab
- * goes terminal.
+ * back on is opened here too, bound to the participant, and closed a grace
+ * period after the tab goes terminal.
  *
  * The gateway stays transport-agnostic and carries no knowledge of what runtime
  * backs a tab. Its connector is `external-inbound`: the far side is created and
@@ -379,10 +383,20 @@ export class ExternalSubagentGateway {
     this.handlers.onSubagentUpdate(sessionId, toInfo(subagent));
   }
 
-  /** Releases everything a finished tab was holding open. */
+  /**
+   * Releases everything a finished tab was holding open. Its callback channel
+   * closes after a grace period: with the tab gone from the roster, a report on
+   * it is delivered to Prime under the worker's label instead of being lost.
+   */
   private retire(sessionId: string, subagent: ExternalSubagent): void {
-    if (subagent.channelId) this.relay.close(subagent.channelId);
+    const channelId = subagent.channelId;
     subagent.channelId = undefined;
+    if (channelId) {
+      setTimeout(
+        () => this.relay.close(channelId),
+        RETIRED_CHANNEL_GRACE_MS,
+      ).unref?.();
+    }
     this.outbound.drop(sessionId, subagent.agentId);
   }
 
