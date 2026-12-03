@@ -137,7 +137,7 @@ export function useSessionChat(sessionId: string) {
       const room = acquireSessionChatRoom(sessionId);
       try {
         room.postCommandResult(
-          await command.run(args),
+          await command.run(args, author.id),
           commandRun(command, args),
           conversationId,
         );

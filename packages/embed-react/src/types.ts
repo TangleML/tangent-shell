@@ -367,7 +367,7 @@ export interface EmbedCommand {
    * posted in the chat for everyone, and the agent is sent it with the next
    * message. Throw to keep the draft and show the error instead.
    */
-  run: (args: string) => Promise<string> | string;
+  run: (args: string, authorId?: string) => Promise<string> | string;
 }
 
 /** An agent row emitted by `<AgentList onOpen>`. */

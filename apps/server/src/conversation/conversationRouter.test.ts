@@ -439,6 +439,18 @@ test("posting a reply that names a correlation resolves it", async () => {
   );
 });
 
+function assertRequestDeliveries(
+  ids: string[],
+  delivered: string[],
+  bodies: string[],
+): void {
+  assert.equal(ids.length, bodies.length);
+  assert.deepEqual(
+    delivered,
+    bodies.map((body, index) => `[request_message_id: ${ids[index]}]\n${body}`),
+  );
+}
+
 const ADA: ChatAuthor = { id: "ada@x", kind: "human", name: "Ada" };
 
 const RAN_TRAIN = {
@@ -488,12 +500,10 @@ test("the conversation's agent is sent command results with its next message, on
   const first = await post("which one failed?");
   const second = await post("and now?");
 
-  assert.deepEqual(
+  assertRequestDeliveries(
+    [first.message.id, second.message.id],
     h.delivered.map(({ text }) => text),
-    [
-      `[request_message_id: ${first.message.id}]\n${withCommandResults("which one failed?", [RAN_TRAIN])}`,
-      `[request_message_id: ${second.message.id}]\nand now?`,
-    ],
+    [withCommandResults("which one failed?", [RAN_TRAIN]), "and now?"],
   );
 });
 
@@ -534,11 +544,10 @@ test("command results wait for the next message the agent actually gets", async 
     refused.map(({ participantId }) => participantId),
     ["sub-1"],
   );
-  assert.deepEqual(
+  assertRequestDeliveries(
+    [second.message.id],
     h.delivered.map(({ text }) => text),
-    [
-      `[request_message_id: ${second.message.id}]\n${withCommandResults("and now?", [RAN_TRAIN])}`,
-    ],
+    [withCommandResults("and now?", [RAN_TRAIN])],
   );
 });
 
