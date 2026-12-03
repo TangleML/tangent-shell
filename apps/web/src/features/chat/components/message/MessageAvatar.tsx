@@ -16,7 +16,8 @@ export function MessageAvatar({ author }: MessageAvatarProps) {
   if (author.kind === "human") {
     return (
       <UserAvatarWithTooltip
-        email={author.id}
+        email={author.displayEmail ? undefined : author.id}
+        displayEmail={author.displayEmail}
         name={author.name}
         displayName={author.id ? authorNames.get(author.id) : undefined}
         size="sm"

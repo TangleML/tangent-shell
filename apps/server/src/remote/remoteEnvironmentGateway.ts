@@ -40,6 +40,7 @@ import {
 } from "@tangent/shared/remoteSubagent.ts";
 import type { Namespace, Server as SocketIOServer, Socket } from "socket.io";
 
+import { sessionOwnedBy } from "../auth/permissions.ts";
 import { SESSIONS_ROOT } from "../config.ts";
 import {
   type ConnectorCredential,
@@ -238,8 +239,7 @@ interface RemoteSubagent {
  * the async membership check its one caller layers on top. */
 function ownsOrOpen(session: Session, sub: string): boolean {
   if (session.accessPolicy === "open") return true;
-  const owner = session.user?.email;
-  return !owner || owner === sub;
+  return sessionOwnedBy(session, sub);
 }
 
 /** Clamps a requested room-read limit to the allowed range. */

@@ -24,3 +24,14 @@ test("focus is independent across people and sessions", () => {
   assert.equal(tracker.update("s2", "p", "tab1", true), "connected");
   assert.equal(tracker.update("s1", "q", "tab2", null), "detached");
 });
+
+test("a guest’s display address is visible only in chats where that guest has a tab", () => {
+  const tracker = new PresenceTracker();
+  tracker.update("first", "guest", "a", true, "test@example.org");
+  tracker.update("first", "guest", "b", false, "test@example.org");
+  tracker.update("first", "guest", "a", null);
+  assert.equal(tracker.displayEmail("first", "guest"), "test@example.org");
+  assert.equal(tracker.displayEmail("other", "guest"), undefined);
+  tracker.update("first", "guest", "b", null);
+  assert.equal(tracker.displayEmail("first", "guest"), undefined);
+});

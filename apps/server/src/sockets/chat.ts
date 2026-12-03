@@ -27,6 +27,7 @@ import {
 import type { Server, Socket } from "socket.io";
 
 import { resolveUserIdentity } from "../auth/identity.ts";
+import { sessionOwnedBy } from "../auth/permissions.ts";
 import type { ConnectorRegistry } from "../connectors/connectorRegistry.ts";
 import type { ConversationRouter } from "../conversation/conversationRouter.ts";
 import {
@@ -34,6 +35,7 @@ import {
   participantForConversation,
 } from "../conversation/participantRegistry.ts";
 import type { ParticipantService } from "../conversation/participantService.ts";
+import { HttpError } from "../middleware/errorHandler.ts";
 import type { MemoryManager } from "../pi/memory.ts";
 import { type PiAgentManager, PRIME_AGENT_ID } from "../pi/piAgentManager.ts";
 import type { TriggerEngine } from "../pi/triggers/triggerEngine.ts";
@@ -123,7 +125,12 @@ function wireSocket(socket: Socket, deps: ChatHandlerDeps): void {
   const author = resolveSocketAuthor(
     socket.handshake.headers,
     typeof handshakeToken === "string" ? handshakeToken : undefined,
+    socket.handshake.address,
   );
+  if (!author) {
+    socket.disconnect(true);
+    return;
+  }
 
   wireSessionPresence(socket, deps, author);
 
@@ -415,7 +422,10 @@ export function authorizedConversations(
   const conversationIds = new Set(
     agents.map((agent) => agent.homeConversationId),
   );
-  if (session.accessPolicy === "open" || isSessionOwner(author, session))
+  if (
+    session.accessPolicy === "open" ||
+    (author.kind === "human" && sessionOwnedBy(session, author.id))
+  )
     return conversationIds;
 
   const held = new Set<string>();
@@ -423,16 +433,6 @@ export function authorizedConversations(
     if (conversationIds.has(membership.conversationId))
       held.add(membership.conversationId);
   return held;
-}
-
-/**
- * Whether this socket's author owns the session. The owner is the creator
- * (`session.user`); with auth disabled no creator is resolved, so any human is
- * treated as the owner — matching the single-user local default.
- */
-function isSessionOwner(author: ChatAuthor, session: Session): boolean {
-  if (author.kind !== "human") return false;
-  return session.user ? author.id === session.user.email : true;
 }
 
 /**
@@ -470,12 +470,20 @@ export async function mentionCandidates(
  */
 export function resolveSocketAuthor(
   headers: IncomingHttpHeaders,
-  authToken?: string | undefined,
-) {
+  authToken?: string,
+  remoteAddress?: string,
+): ChatAuthor | null {
   const authorization = authToken ? `Bearer ${authToken}` : undefined;
-  return humanAuthor(
-    resolveUserIdentity({ ...headers, authorization }) ?? DEFAULT_USER,
-  );
+  try {
+    const identity = resolveUserIdentity({
+      headers: { ...headers, authorization },
+      socket: { remoteAddress },
+    });
+    return humanAuthor(identity ?? DEFAULT_USER);
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 401) return null;
+    throw error;
+  }
 }
 
 function wireSessionPresence(
@@ -491,6 +499,7 @@ function wireSessionPresence(
       author.id,
       socket.id,
       focused,
+      author.displayEmail,
     );
     if (presence)
       void deps.participantService.setPresence(sessionId, author.id, presence);

@@ -35,6 +35,7 @@ test("the author comes from the connection's own JWT", () => {
 test("no cookie falls back to the identity the UI also assumes", () => {
   const author = resolveSocketAuthor({});
 
+  assert.ok(author);
   assert.equal(author.kind, "human");
   assert.equal(
     author.id,
@@ -45,7 +46,7 @@ test("no cookie falls back to the identity the UI also assumes", () => {
 
 test("a malformed token falls back rather than throwing", () => {
   assert.equal(
-    resolveSocketAuthor({ cookie: "OKTASSO_TOKEN=not-a-jwt" }).id,
+    resolveSocketAuthor({ cookie: "OKTASSO_TOKEN=not-a-jwt" })?.id,
     DEFAULT_USER.email,
   );
 });
@@ -72,7 +73,7 @@ test("the configured header wins over the cookie", () => {
     cookie: `OKTASSO_TOKEN=${tokenFor({ email: "ada@example.com" })}`,
   };
 
-  assert.equal(resolveSocketAuthor(headers).id, "grace@example.com");
+  assert.equal(resolveSocketAuthor(headers)?.id, "grace@example.com");
 });
 
 test("the handshake token wins over the configured header", () => {
@@ -81,7 +82,7 @@ test("the handshake token wins over the configured header", () => {
   };
 
   assert.equal(
-    resolveSocketAuthor(headers, tokenFor({ email: "ada@example.com" })).id,
+    resolveSocketAuthor(headers, tokenFor({ email: "ada@example.com" }))?.id,
     "ada@example.com",
   );
 });
@@ -92,5 +93,5 @@ test("an Authorization header on the handshake is ignored", () => {
     cookie: `OKTASSO_TOKEN=${tokenFor({ email: "ada@example.com" })}`,
   };
 
-  assert.equal(resolveSocketAuthor(headers).id, "ada@example.com");
+  assert.equal(resolveSocketAuthor(headers)?.id, "ada@example.com");
 });

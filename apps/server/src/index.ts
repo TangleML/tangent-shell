@@ -58,7 +58,7 @@ import { createInternalResourcesRouter } from "./routes/internalResources.ts";
 import { createInternalSessionRouter } from "./routes/internalSession.ts";
 import { createInternalTriggersRouter } from "./routes/internalTriggers.ts";
 import { createMcpRelayRouter } from "./routes/mcp.ts";
-import { createMeRouter } from "./routes/me.ts";
+import { createDevCollaborator, createMeRouter } from "./routes/me.ts";
 import { createSessionsRouter } from "./routes/sessions/index.ts";
 import { createSharedFoldersRouter } from "./routes/sharedFolders.ts";
 import { RunRegistry } from "./runs/runRegistry.ts";
@@ -411,6 +411,7 @@ const emitParticipantPresence = createParticipantPresenceEmitter(io);
 // The lifecycle of humans, automations and their memberships: invitation,
 // presence, revocation, and the membership edits (join, leave, mute, close) a
 // multi-actor Conversation needs. Owns the rows the agent roster never writes.
+const presence = new PresenceTracker();
 const participantService = new ParticipantService(
   participants,
   membershipStore,
@@ -419,9 +420,8 @@ const participantService = new ParticipantService(
   runs,
   connectors,
   emitParticipantPresence,
+  (sessionId, personId) => presence.displayEmail(sessionId, personId),
 );
-
-const presence = new PresenceTracker();
 
 // Surfaces applied memory writes as a highlighted message in Prime's thread,
 // authored by the memory Automation Participant this ensures exists.
@@ -502,6 +502,7 @@ app.use("/api/global-memory", createGlobalMemoryRouter(memory));
 // Public MCP relay dialed by an external client; per-channel bearer presented
 // on Authorization (or Mcp-Authorization behind a Basic-auth gateway).
 app.use("/api/mcp", createMcpRelayRouter(mcpRelay, relayReport, correlations));
+app.post("/api/dev/collaborators", createDevCollaborator);
 // Returns the current user, derived from the Oktasso JWT cookie.
 app.use("/api/me", createMeRouter(bundleEditorStore));
 // Client config: the public shell URL, plus the installation-private model

@@ -28,7 +28,7 @@ export function SessionPresence({ sessionId }: { sessionId: string }) {
         aria-label="People in this session"
         className="isolate flex max-w-[min(40vw,20rem)] -space-x-1.5 items-center overflow-x-auto p-0.5"
       >
-        {viewers.map(({ id, displayName, presence }, index) => {
+        {viewers.map(({ id, displayName, displayEmail, presence }, index) => {
           const away = presence === "away";
           return (
             <li
@@ -37,7 +37,8 @@ export function SessionPresence({ sessionId }: { sessionId: string }) {
               style={{ zIndex: viewers.length - index }}
             >
               <UserAvatarWithTooltip
-                email={id}
+                email={displayEmail ? undefined : id}
+                displayEmail={displayEmail}
                 name={displayName}
                 label={`${displayName} (${away ? "away" : "active"})`}
                 muted={away}

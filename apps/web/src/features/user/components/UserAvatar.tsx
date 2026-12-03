@@ -59,11 +59,13 @@ export function UserAvatarWithTooltip({
   email,
   name,
   displayName = name,
+  displayEmail = email,
   label = displayName,
   className,
   ...avatar
 }: UserAvatarProps & {
   displayName?: string;
+  displayEmail?: string;
   label?: string;
   className?: string;
 }) {
@@ -83,9 +85,9 @@ export function UserAvatarWithTooltip({
           <Text size="sm" weight="semibold" tone="on-primary">
             {displayName}
           </Text>
-          {email?.includes("@") && email !== displayName && (
+          {displayEmail?.includes("@") && displayEmail !== displayName && (
             <Text size="xs" tone="on-primary">
-              {email}
+              {displayEmail}
             </Text>
           )}
         </BlockStack>
