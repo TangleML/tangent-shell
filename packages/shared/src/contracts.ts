@@ -72,6 +72,18 @@ export interface SessionConfigMeta {
   icon?: string;
 }
 
+/** An unread mention in a Conversation the recipient can currently read. */
+export interface SessionMention {
+  sessionId: string;
+  sessionName: string;
+  messageId: string;
+  /** Omitted for the orchestrator's conversation. */
+  agentId?: string;
+  authorName: string;
+  excerpt: string;
+  createdAt: string;
+}
+
 /** Per-viewer activity summary, derived on the list endpoint, never persisted. */
 export interface SessionActivity {
   /** Agent messages written since this user's last view (0 if all seen). */

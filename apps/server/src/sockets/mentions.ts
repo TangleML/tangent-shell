@@ -12,8 +12,8 @@ export interface MentionCandidate {
   name: string;
 }
 
-/** `@` followed by a run of non-whitespace, which is the whole mention grammar. */
-const MENTION_PATTERN = /@([^\s@]+)/g;
+/** An explicit @name or @email token. A plain email in prose is not a mention. */
+const MENTION_PATTERN = /(?<![\w@])@([^\s@]+(?:@[^\s@]+)?)/g;
 
 /**
  * Strips the characters a display name carries but a typed mention won't, so
@@ -31,6 +31,23 @@ function trimTrailingPunctuation(token: string): string {
   return token.replace(/[.,;:!?)\]}'"]+$/, "");
 }
 
+/** Stable IDs remain exact when names collide in the picker. */
+function mentionIndex(candidates: readonly MentionCandidate[]) {
+  const byId = new Map<string, string>();
+  const byName = new Map<string, string | null>();
+  for (const candidate of candidates) {
+    byId.set(candidate.id.toLowerCase(), candidate.id);
+    const name = normalize(candidate.name);
+    const previous = byName.get(name);
+    byName.set(
+      name,
+      previous === undefined || previous === candidate.id ? candidate.id : null,
+    );
+  }
+
+  return { byId, byName };
+}
+
 /**
  * Resolves every `@name` in `text` to a candidate's id, in first-mention order
  * and without duplicates. A mention matching nothing in the roster is left as
@@ -44,15 +61,11 @@ export function resolveMentions(
   text: string,
   candidates: readonly MentionCandidate[],
 ): string[] {
-  const byToken = new Map<string, string>();
-  for (const candidate of candidates) {
-    byToken.set(normalize(candidate.name), candidate.id);
-    byToken.set(normalize(candidate.id), candidate.id);
-  }
-
+  const { byId, byName } = mentionIndex(candidates);
   const resolved: string[] = [];
   for (const [, token] of text.matchAll(MENTION_PATTERN)) {
-    const id = byToken.get(normalize(trimTrailingPunctuation(token)));
+    const value = trimTrailingPunctuation(token);
+    const id = byId.get(value.toLowerCase()) ?? byName.get(normalize(value));
     if (id && !resolved.includes(id)) resolved.push(id);
   }
   return resolved;

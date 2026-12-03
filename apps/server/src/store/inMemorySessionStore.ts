@@ -450,6 +450,17 @@ export class InMemorySessionStore implements SessionStore {
     this.views.set(userKey, forUser);
   }
 
+  async getSessionViewKeys(
+    sessionId: string,
+    prefix: string,
+  ): Promise<Set<string>> {
+    const keys = new Set<string>();
+    for (const [key, sessions] of this.views) {
+      if (key.startsWith(prefix) && sessions.has(sessionId)) keys.add(key);
+    }
+    return keys;
+  }
+
   async getLastViewedMap(userKey: string): Promise<Map<string, string>> {
     return new Map(this.views.get(userKey) ?? new Map());
   }

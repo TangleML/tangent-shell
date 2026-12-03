@@ -11,6 +11,7 @@ import { BundlePanelLauncher } from "@/features/chat/components/composer/BundleP
 import { ChatInput } from "@/features/chat/components/composer/ChatInput";
 import { ComposerFooter } from "@/features/chat/components/composer/ComposerFooter";
 import { FilesIndicator } from "@/features/chat/components/composer/FilesIndicator";
+import { MentionsPill } from "@/features/chat/components/composer/MentionsPill";
 import { SessionAgentsPill } from "@/features/chat/components/composer/SessionAgentsPill";
 import {
   ChatMessageList,
@@ -188,6 +189,13 @@ export function EmbeddedChat({
 
   const renderPills = (selectedId?: string) => (
     <>
+      {getMessageLink && (
+        <MentionsPill
+          sessionId={sessionId}
+          viewer={chat.currentAuthorId}
+          getMessageLink={getMessageLink}
+        />
+      )}
       <SessionAgentsPill
         sessionId={sessionId}
         selectedId={selectedId}

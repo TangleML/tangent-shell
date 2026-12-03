@@ -376,6 +376,11 @@ class SessionChatRoom {
       if (message.attachments?.length || message.memory) {
         this.resourcesChanged();
       }
+      if (message.mentions?.length) {
+        void queryClient.invalidateQueries({
+          queryKey: SessionQueryKeys.Mentions(this.sessionId),
+        });
+      }
       this.invalidateWorkflow();
     });
 
