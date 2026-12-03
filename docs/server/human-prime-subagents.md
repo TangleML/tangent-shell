@@ -135,6 +135,12 @@ queued rather than rejected. Human nudges, and Prime's `message_subagent` direct
 by default, instead pass `delivery: "steer"` to apply before the agent's next
 LLM call.
 
+A human message that lands in Prime's thread while Prime has a run open, and is
+not a steer, gets a system notice under it saying it is queued, when that run
+started, and how to reach Prime sooner (steer or stop). The notice is posted at
+most once per run, wakes nobody, and is decided by reading the run registry
+before the message is posted (`sockets/busyNotice.ts`).
+
 ---
 
 ## Sequence: `message_subagent` (Prime -> sub, directed task)

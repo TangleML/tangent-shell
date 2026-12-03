@@ -68,6 +68,7 @@ import {
   createSessionStatusHandler,
   createSubagentUpdateHandler,
 } from "./sockets/agentEvents.ts";
+import { BusyNotices } from "./sockets/busyNotice.ts";
 import { registerChatHandlers } from "./sockets/chat.ts";
 import {
   createMemoryRememberedHandler,
@@ -609,6 +610,7 @@ registerChatHandlers({
   emitSubagentDismissed,
   participantService,
   presence,
+  busyNotices: new BusyNotices(runs),
 });
 
 httpServer.listen(PORT, () => {

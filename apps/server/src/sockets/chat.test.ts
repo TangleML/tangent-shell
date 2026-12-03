@@ -7,6 +7,7 @@ import {
   type ChatMessagePayload,
   connectorFor,
   humanAuthor,
+  type Run,
   type Session,
   SocketEvents,
   type SubagentDismissPayload,
@@ -20,6 +21,7 @@ import type { PrimeSpawnOptions } from "../pi/piAgentManager.ts";
 import { InMemorySessionStore } from "../store/inMemorySessionStore.ts";
 import type { Membership } from "../store/membershipStore.ts";
 import type { SessionAgent } from "../store/sessionStore.ts";
+import { BusyNotices } from "./busyNotice.ts";
 import {
   authorizedConversations,
   type ChatHandlerDeps,
@@ -586,6 +588,7 @@ test("a command with an unsafe name is an ordinary message, and long args are cu
     },
     connectors: { list: () => [] },
     participantService: { list: async () => [] },
+    busyNotices: new BusyNotices({ current: () => undefined }),
   } as unknown as ChatHandlerDeps;
   const send = (command: ChatMessagePayload["command"]) =>
     handleChatMessage(
@@ -604,4 +607,75 @@ test("a command with an unsafe name is an ordinary message, and long args are cu
     [undefined, undefined, "runs"],
   );
   assert.equal(posts[2]?.command?.args?.length, 2_000);
+});
+
+/** Prime's open run, started at 09:00 UTC. */
+const PRIME_RUN = {
+  id: "run-1",
+  sessionId: "s1",
+  participantId: "prime",
+  homeConversationId: "prime",
+  status: "running",
+  ingress: "reaction",
+  createdAt: "2026-01-01T09:00:00.000Z",
+  updatedAt: "2026-01-01T09:00:00.000Z",
+} as Run;
+
+/** Human messages into Prime's thread while Prime has `open` as its run. */
+function busyHarness(open: Run | undefined) {
+  const posts: { author: ChatAuthor; content: string }[] = [];
+  const deps = {
+    store: {
+      getSession: async () => session(OWNER),
+      listAgents: async () => [primeAgent("prime")],
+    },
+    pi: { hasAgent: () => true },
+    connectors: { list: () => [] },
+    participantService: { list: async () => [] },
+    conversations: {
+      post: async (input: { author: ChatAuthor; content: string }) => {
+        posts.push(input);
+        return { message: {}, woke: [], refused: [] };
+      },
+    },
+    busyNotices: new BusyNotices({ current: () => open }),
+  } as unknown as ChatHandlerDeps;
+  const send = (delivery?: ChatMessagePayload["delivery"]) =>
+    handleChatMessage(
+      { emit: () => {} } as unknown as Socket,
+      deps,
+      humanAuthor(OWNER),
+      { sessionId: "s1", content: "are you there?", delivery },
+    );
+  const notices = () => posts.filter(({ author }) => author.id === "system");
+  return { posts, notices, send };
+}
+
+test("a message to a busy Prime is answered with one queued notice per run", async () => {
+  const h = busyHarness(PRIME_RUN);
+
+  await h.send();
+  await h.send();
+
+  assert.equal(h.posts.length, 3);
+  assert.equal(h.posts[1]?.author.id, "system");
+  assert.equal(h.notices().length, 1);
+  assert.match(h.notices()[0]?.content ?? "", /queued/);
+  assert.match(h.notices()[0]?.content ?? "", /started at 09:00 UTC/);
+});
+
+test("a message to an idle Prime gets no queued notice", async () => {
+  const h = busyHarness(undefined);
+
+  await h.send();
+
+  assert.equal(h.notices().length, 0);
+});
+
+test("a message steered into Prime's run gets no queued notice", async () => {
+  const h = busyHarness(PRIME_RUN);
+
+  await h.send("steer");
+
+  assert.equal(h.notices().length, 0);
 });
