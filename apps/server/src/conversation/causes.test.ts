@@ -121,6 +121,24 @@ test("a run failure reads as the error's class and message on one line", () => {
   assert.equal(describeRunFailure("  "), undefined);
 });
 
+test("a missing provider key says which variable to set instead of Pi's CLI advice", () => {
+  const piError =
+    "No API key found for openai.\n\nUse /login to log into a provider via OAuth or API key. See:\n  /srv/shell/.pi/node_modules/@earendil-works/pi-coding-agent/docs/providers.md";
+  const reason = describeRunFailure(piError);
+  assert.equal(
+    reason,
+    "No API key is set for openai. Set OPENAI_API_KEY where Tangent runs, or set both PI_PROXY_URL and PI_PROXY_API_KEY to use an LLM gateway, then restart Tangent.",
+  );
+  assert.match(
+    describeRunFailure(new Error("No API key found for anthropic.")) ?? "",
+    /Set ANTHROPIC_API_KEY where Tangent runs/,
+  );
+  assert.match(
+    describeRunFailure("No API key found for openrouter.") ?? "",
+    /Set an API key for openrouter where Tangent runs/,
+  );
+});
+
 test("a long run failure is cut to the limit", () => {
   const reason = describeRunFailure(`Error: ${"x".repeat(2000)}`);
   assert.ok(reason);
