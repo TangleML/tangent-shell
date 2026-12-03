@@ -32,14 +32,26 @@ OPENAI_API_KEY=sk-... ./start_local.sh        # or ANTHROPIC_API_KEY=sk-ant-...
 
 `start_local.sh` installs dependencies, fetches the `pi` binary if it isn't already on your
 `PATH`, seeds the example agent bundles, writes a local `.env`, and starts the UI at
-**http://127.0.0.1:9010** (server on port `8787`, Tangle API assumed at
-**http://127.0.0.1:8000**).
+**http://127.0.0.1:5173** (server on port `8787`, Tangle API assumed at
+**http://127.0.0.1:8000**). The Tangle app looks for the shell at port `5173` in development,
+so it finds this one without extra configuration. Ports, model, and paths are overridable — see
+the top of the script. Prefer to run the steps yourself? Use the manual flow below.
 
-LLM access is read from well-known provider variables: set `OPENAI_API_KEY` and/or
-`ANHROPIC_API_KEY` (with optional `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL`) to call a provider
-directly, or set `PI_PROXY_URL` + `PI_PROXY_API_KEY` to route through an LLM gateway.T Ports,
-model, and paths are overridable — see the top of the script. Prefer to run the steps yourself?
-Use the manual flow below.
+### Connect an LLM
+
+Agents reach a model through `pi`, which needs one of:
+
+- **A provider key.** Set `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` (optionally with
+  `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL`) to call the provider directly. `start_local.sh`
+  then defaults to `gpt-5.5` for OpenAI and `claude-sonnet-4-6` for Anthropic; set `PI_MODEL`
+  (and `PI_PROVIDER`) to choose another model.
+- **An LLM gateway.** Set both `PI_PROXY_URL` and `PI_PROXY_API_KEY`. The gateway is used only
+  when both are set.
+
+`start_local.sh` writes these values into `.env` on its first run. Once `.env` exists the script
+leaves it as is: a key given on the command line still applies to that run, and adding it to
+`.env` keeps it for the next one. Without any of these the shell still starts, but agents can't
+answer.
 
 ### Install and run
 
