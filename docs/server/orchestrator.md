@@ -109,6 +109,10 @@ If no provider key is set and `PI_PROXY_API_KEY` / `PI_PROXY_URL` are unset,
 `warnMissingProxyEnv` logs a warning once per ensure, because Pi then has no way
 to reach a model.
 
+Separately, `warnOnHalfConfiguredGateway` warns once at server start when only
+one of `PI_PROXY_URL` / `PI_PROXY_API_KEY` is set, since the gateway needs both
+and Pi otherwise falls back to calling providers directly.
+
 ---
 
 ## The stdin RPC commands

@@ -32,6 +32,7 @@ import { BundleKbRegistry } from "./memory/bundleKbRegistry.ts";
 import { MemoryResolver } from "./memory/resolver.ts";
 import { createEmbedCors } from "./middleware/embedCors.ts";
 import { errorHandler } from "./middleware/errorHandler.ts";
+import { warnOnHalfConfiguredGateway } from "./pi/gatewayEnv.ts";
 import { HostResourcePreamble } from "./pi/hostResourcePreamble.ts";
 import { MemoryManager } from "./pi/memory.ts";
 import {
@@ -95,6 +96,7 @@ import { SqliteSharedFolderStore } from "./store/sqliteSharedFolderStore.ts";
 import { SqliteUsageStore } from "./store/sqliteUsageStore.ts";
 
 assertPiVersion(PI_BIN);
+warnOnHalfConfiguredGateway();
 
 // Opening the DB applies pending drizzle-kit migrations on startup. The single
 // shared connection backs every store: session metadata for the REST routes and
