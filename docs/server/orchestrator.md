@@ -133,6 +133,10 @@ The manager writes newline-delimited JSON commands to a process's stdin:
   the `abort` command's id and ignores any other abort answer, so an earlier
   abort's late answer can't release a newer one's held prompts. Aborting again
   before Pi settles or answers writes nothing.
+- **set_follow_up_mode** — `{ id, type, mode: "all" }`, written once per Prime
+  spawn, so when Prime would stop Pi hands it every queued follow-up in one turn
+  instead of one at a time. Pi saves the mode to `$HOME/.pi/agent/settings.json`,
+  so other Pi processes sharing HOME use it too.
 
 `sendToAgent(sessionId, agentId, text, surfaceAuthor?, delivery?)` is the single
 entry for delivering text to any agent. `delivery` (`"auto" | "steer" |
