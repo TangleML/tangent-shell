@@ -77,8 +77,12 @@ async function harness() {
   };
 }
 
-test("invite creates an away human keyed by email, with memberships", async () => {
+test("a new invite starts detached and a later invite preserves away presence", async () => {
   const { service, session } = await harness();
+
+  const invited = await service.invite(session.id, { email: "a@example.com" });
+  assert.equal(invited.presence, "detached");
+  await service.setPresence(session.id, invited.id, "away");
 
   const participant = await service.invite(session.id, {
     email: "a@example.com",
@@ -160,7 +164,7 @@ test("re-inviting a revoked human clears the revocation", async () => {
 
   const participant = await service.get(session.id, "a@example.com");
   assert.equal(participant?.revokedAt, undefined);
-  assert.equal(participant?.presence, "away");
+  assert.equal(participant?.presence, "detached");
 });
 
 test("join then leave adds and removes a single membership", async () => {
@@ -281,7 +285,7 @@ test("ensureHuman is idempotent and materializes an inert room member", async ()
 
   const human = await participantStore.get(session.id, "a@x");
   assert.equal(human?.kind, "human");
-  assert.equal(human?.presence, "away");
+  assert.equal(human?.presence, "detached");
   assert.equal(
     human?.displayName,
     "Ada",
