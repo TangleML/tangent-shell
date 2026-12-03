@@ -74,7 +74,7 @@ function renderHits(hits): string {
   return hits
     .map(
       (h) =>
-        `- ${h.sessionName} [${shortId(h.sessionId)}] #${h.seq} ` +
+        `- ${h.sessionName} [${shortId(h.sessionId)}] [#${h.seq}](${h.source}) ` +
         `${h.author}: ${h.snippet}`,
     )
     .join("\n");

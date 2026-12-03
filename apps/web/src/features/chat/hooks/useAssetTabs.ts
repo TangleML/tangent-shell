@@ -39,11 +39,12 @@ function toTab(asset: Asset): AssetTab {
  * SessionChat). Opening an already-open asset just focuses its tab; closing the
  * active tab falls back to chat.
  */
-export function useAssetTabs(sessionId: string) {
+export function useAssetTabs(sessionId: string, targetMessageId?: string) {
   const store = useSessionTabStore();
   const [tabs, setTabs] = useState<AssetTab[]>([]);
   const [activeTab, setActiveTab] = useState<string>(CHAT_TAB_VALUE);
   const [seenSessionId, setSeenSessionId] = useState(sessionId);
+  const [seenTarget, setSeenTarget] = useState(targetMessageId);
 
   // Switching sessions reuses this hook instance, so restore the incoming
   // session's remembered tabs (the outgoing session's were saved by the effect
@@ -52,7 +53,15 @@ export function useAssetTabs(sessionId: string) {
     setSeenSessionId(sessionId);
     const restored = store.read(sessionId);
     setTabs(restored?.tabs ?? []);
-    setActiveTab(restored?.activeTab ?? CHAT_TAB_VALUE);
+    setActiveTab(
+      targetMessageId
+        ? CHAT_TAB_VALUE
+        : (restored?.activeTab ?? CHAT_TAB_VALUE),
+    );
+  }
+  if (seenTarget !== targetMessageId) {
+    setSeenTarget(targetMessageId);
+    if (targetMessageId) setActiveTab(CHAT_TAB_VALUE);
   }
 
   useEffect(() => {

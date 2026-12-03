@@ -1,6 +1,6 @@
 import { BlockStack } from "@tangent/ui-primitives/layout";
 import { Paragraph } from "@tangent/ui-primitives/typography";
-import { useParams } from "@tanstack/react-router";
+import { useParams, useSearch } from "@tanstack/react-router";
 import { useEffect } from "react";
 
 import { SessionChat } from "@/features/chat/components/SessionChat";
@@ -10,6 +10,7 @@ import { Section } from "@/shared/ui/patterns/section";
 
 export function SessionChatPage() {
   const { sessionId } = useParams({ from: "/app/sessions/$sessionId" });
+  const { message } = useSearch({ from: "/app/sessions/$sessionId" });
   const { error } = useSession(sessionId);
 
   // Also mark viewed on leave, so messages that streamed in while open are seen.
@@ -28,7 +29,7 @@ export function SessionChatPage() {
           </Paragraph>
         </Section>
       ) : (
-        <SessionChat sessionId={sessionId} />
+        <SessionChat sessionId={sessionId} targetMessageId={message} />
       )}
     </BlockStack>
   );

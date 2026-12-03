@@ -120,6 +120,21 @@ export function isPdfArtifact(url: string): boolean {
   return path.split(".").pop()?.toLowerCase() === "pdf";
 }
 
+/** A transcript source in the standalone app. Embedded hosts may register the
+ * same message protocol to supply their own project URL. */
+export function messageSourcePath(href: string): string | undefined {
+  const source = /^message:\/\/([a-zA-Z0-9_-]+)\/([^/?#]+)$/.exec(href);
+  if (!source) return undefined;
+  try {
+    const query = new URLSearchParams({
+      message: decodeURIComponent(source[2]),
+    });
+    return `/sessions/${source[1]}?${query}`;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Extracts the scheme from a `proto://…` href (lowercased), else undefined. */
 export function protocolOf(href: string | undefined): string | undefined {
   if (typeof href !== "string") return undefined;

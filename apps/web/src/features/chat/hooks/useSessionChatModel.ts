@@ -27,7 +27,10 @@ import type { SessionChatWindowsValue } from "../components/windows/SessionChatW
  * the tab state. Kept out of the component so the view is markup over a model,
  * not a socket-and-query orchestrator.
  */
-export function useSessionChatModel(sessionId: string) {
+export function useSessionChatModel(
+  sessionId: string,
+  targetMessageId?: string,
+) {
   const {
     messagesFor,
     subagents,
@@ -66,7 +69,7 @@ export function useSessionChatModel(sessionId: string) {
   // Opened tabs (assets and sub-agent threads), each shown beside the chat in
   // its own closeable tab.
   const { tabs, activeTab, setActiveTab, openAsset, openAgent, closeAsset } =
-    useAssetTabs(sessionId);
+    useAssetTabs(sessionId, targetMessageId);
 
   const assets = buildAssets({ sessionId, artifacts, triggers });
 

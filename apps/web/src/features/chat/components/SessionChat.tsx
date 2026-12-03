@@ -25,9 +25,10 @@ import { useSessionChatWindows } from "./windows/useSessionChatWindows";
 
 interface SessionChatProps {
   sessionId: string;
+  targetMessageId?: string;
 }
 
-export function SessionChat({ sessionId }: SessionChatProps) {
+export function SessionChat({ sessionId, targetMessageId }: SessionChatProps) {
   const {
     session,
     connected,
@@ -39,7 +40,7 @@ export function SessionChat({ sessionId }: SessionChatProps) {
     windowsValue,
     primeChatPanelProps,
     sharedTabProps,
-  } = useSessionChatModel(sessionId);
+  } = useSessionChatModel(sessionId, targetMessageId);
 
   return (
     <WindowStoreProvider>
@@ -76,7 +77,10 @@ export function SessionChat({ sessionId }: SessionChatProps) {
               </TabsList>
 
               <TabsContent value={CHAT_TAB_VALUE} forceMount>
-                <PrimeChatPanel {...primeChatPanelProps} />
+                <PrimeChatPanel
+                  {...primeChatPanelProps}
+                  targetMessageId={targetMessageId}
+                />
               </TabsContent>
 
               {tabs.map((tab) => (

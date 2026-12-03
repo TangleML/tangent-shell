@@ -26,11 +26,11 @@ import {
 } from "./participantStore.ts";
 import { catalogPin, removePin, type ResourceStore } from "./resourceStore.ts";
 import {
-  applySessionUpdate,
   type CreateSessionParams,
   type RecordAgentInput,
   type SessionAgent,
   type SessionAgentStatus,
+  sessionChanges,
   type SessionStore,
 } from "./sessionStore.ts";
 
@@ -190,7 +190,7 @@ export class InMemorySessionStore implements SessionStore {
     const existing = this.sessions.get(id);
     if (!existing) return undefined;
 
-    const updated = applySessionUpdate(existing, input);
+    const updated = { ...existing, ...sessionChanges(input) };
     this.sessions.set(id, updated);
     return updated;
   }

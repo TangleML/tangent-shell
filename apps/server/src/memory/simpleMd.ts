@@ -79,6 +79,14 @@ function applyEdit(current: string, text: string, replaces?: string): string {
   return `${next}\n`;
 }
 
+/** A restricted chat can publish a memory entry only to its own session. */
+export function canWriteMemoryScope(
+  scope: MemoryScope,
+  sessionOnly = false,
+): boolean {
+  return scope === "session" || !sessionOnly;
+}
+
 /** The dispatcher tools SimpleMD exposes, by role. Their copy and schemas live
  * in the Pi memory extension (`pi/extensions/memory.ts`). */
 const READ_MEMORY_TOOL: MemoryToolSpec = { name: "read_memory" };
@@ -217,6 +225,11 @@ export class SimpleMdMemory implements MemoryBackend {
     const read = { tools: [READ_MEMORY_TOOL.name] };
     const session = this.digest(ctx.rootPath, "session");
     const sessionNotes = [
+      ...(ctx.sessionOnly
+        ? [
+            "Keep notes from this chat in session memory. Do not copy them into shared project files.",
+          ]
+        : []),
       ...(session.stats.mode === "empty"
         ? ["Empty: create it with `remember` when useful."]
         : []),
@@ -229,7 +242,7 @@ export class SimpleMdMemory implements MemoryBackend {
         scope: "global",
         holds: "Preferences and facts that apply to every session.",
         read,
-        ...(isPrime
+        ...(isPrime && !ctx.sessionOnly
           ? {
               write: { tools: [SUGGEST_MEMORY_TOOL.name, REMEMBER_TOOL.name] },
               notes: [
@@ -307,6 +320,8 @@ export class SimpleMdMemory implements MemoryBackend {
     const parsed = rememberParamsSchema.safeParse(params);
     if (!parsed.success) return invalidParams("remember", parsed.error);
     const { title, text, tags, scope = "session", replaces } = parsed.data;
+    if (!canWriteMemoryScope(scope, ctx.sessionOnly))
+      return rejected("Keep notes from this chat in session memory.");
     const result = this.write(
       ctx.rootPath,
       scope,
@@ -330,6 +345,8 @@ export class SimpleMdMemory implements MemoryBackend {
     const parsed = suggestParamsSchema.safeParse(params);
     if (!parsed.success) return invalidParams("suggest_memory", parsed.error);
     const { title, text, scope = "global" } = parsed.data;
+    if (!canWriteMemoryScope(scope, ctx.sessionOnly))
+      return rejected("Keep notes from this chat in session memory.");
     const suggestion = this.addSuggestion(
       ctx.sessionId,
       scope,
