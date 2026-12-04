@@ -278,12 +278,17 @@ test("register opens a callback channel bound to the new participant", async () 
   );
 });
 
-test("a terminal status closes the tab's callback channel", async () => {
+test("a terminal status closes the tab's callback channel after a grace period", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const h = makeHarness();
   const { id, callback } = await h.gateway.register("s1", { name: "worker" });
 
   h.gateway.setStatus("s1", id, "completed");
 
+  // The worker's last report, sent just after its tab ended, still has a way in.
+  assert.ok(h.relay.get(callback.channelId));
+  assert.equal(h.gateway.hasAgent("s1", id), false);
+  t.mock.timers.tick(10 * 60_000);
   assert.equal(h.relay.get(callback.channelId), undefined);
 });
 
