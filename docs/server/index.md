@@ -167,6 +167,7 @@ The Express app mounts:
 
 - `GET /api/health`
 - `/api/sessions` -> `createSessionsRouter(store, pi, triggers, triggerEngine, agentBundleStore, participantService, resourceCatalog, sharedFolderStore, memory, hostResourcePreamble, emitResourcesUpdated, …, usage, runStore, …)` (adds `GET /:id/usage`)
+- `/api/session-launches` -> `createSessionLaunchesRouter({ create, chat, turns })` (see [Launching a session over HTTP](#launching-a-session-over-http))
 - `/api/agent-bundles` -> `createAgentBundlesRouter(agentBundleStore)`
 - `/api/shared-folders` -> `createSharedFoldersRouter(sharedFolderStore)` (cross-session folders a session mounts into its root)
 - `/api/global-memory` -> `createGlobalMemoryRouter(memory)`
@@ -230,6 +231,65 @@ exit.
 See [conversations.md](./conversations.md), [connectors.md](./connectors.md),
 [ui-server-protocol.md](./ui-server-protocol.md) and [orchestrator.md](./orchestrator.md)
 for the detailed sequences.
+
+### Launching a session over HTTP
+
+A client that can't hold a Socket.IO connection can start a session and read
+Prime's reply with two calls. Both require a signed-in caller (the same bearer,
+header, or cookie JWT the UI uses) and answer `401` without one.
+
+- `POST /api/session-launches` with `{ "bundleId": "...", "prompt": "..." }`
+  creates a session from the saved bundle, owned by the caller, and posts
+  `prompt` into Prime's thread through the `chat:message` path. The session is
+  created `restricted`, so only its owner and invited members can read it, from
+  the moment it exists. Answers
+  `201 { sessionId, conversationId, turnId, sessionUrl }`; `turnId` is the
+  prompt's Message id. `sessionUrl` uses `TANGENT_PUBLIC_URL` when set,
+  otherwise the request's origin.
+- `GET /api/sessions/:id/turns/:turnId?wait=N` answers
+  `{ status, done, reply, error }`. `wait` (0–25 seconds, default 0) holds the
+  request until the turn settles. `status` is `running` (`done: false`),
+  `completed` with Prime's last message as `reply`, or `failed` with `error`
+  when the turn ended without a reply. Readable by whoever `chat:join` would
+  let read Prime's thread; `403` otherwise, `404` for an unknown turn or one
+  of another session.
+
+The `TurnTracker` follows the turn from the same `ConversationEventSink` events
+that become `agent:delta` / `agent:end` and from Run settlement. The turn id is
+the prompt's Message id, which rides the delivery (`DeliveryRequest.messageId`)
+to Prime, and only `PiAgentManager`'s placements of that exact Message, by the
+session's Prime, move the turn (`usePromptPlacement`):
+
+- The Run opened on delivery is _provisional_. Pi runs extension commands and
+  input handlers before it answers, and their work can land in that Run, so its
+  output is held and never published, and a clean settle before Pi answers is
+  discarded. A failure or cancellation before the answer fails the turn.
+- Pi's answer _confirms_ a Run (`started`, or `queued` into the Run in flight)
+  and discards anything held; only output after it can be the reply.
+- `handled`, a rejection, a missing disposition, a prompt cleared from Pi's
+  queue, or a process that died before answering _drops_ the prompt and fails
+  the turn, whatever was held.
+- Pi gives no boundary between prompts that share a run, so the turn fails,
+  with nothing published, when its prompt is `queued` behind other work, when
+  any other prompt (another Message, or one with none) reaches Prime while the
+  turn waits, or when another Message lands in its Run. The prompts and Runs
+  themselves carry on as usual.
+- A confirmed Run superseded by other work fails the turn. Output from any
+  other Run, including the same person's other messages, never becomes the
+  reply, and an empty or cancelled message is never a reply.
+
+When it can't tell, the turn fails rather than return another prompt's answer.
+
+Only a local (Pi) Prime reports placements, so a launch whose Prime is hosted
+elsewhere is refused with `409` rather than left waiting.
+
+Limitations: turn state is held in memory. A settled turn stays readable for one
+hour, a turn whose Run never settles fails after six hours, and every turn is
+gone after a server restart (the session and its transcript remain). A caller
+that disconnects during the launch request still gets its session and turn; it
+can find the session in the UI. A browser on another origin needs that origin
+allowed by `EMBED_ALLOWED_ORIGINS` and by whatever sign-in provider issues its
+token.
 
 ## The internal API + bearer-token model
 

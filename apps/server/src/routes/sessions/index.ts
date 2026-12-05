@@ -2,6 +2,7 @@ import { type Request, type Response, Router } from "express";
 
 import type { ParticipantService } from "../../conversation/participantService.ts";
 import type { ResourceCatalog } from "../../conversation/resourceCatalog.ts";
+import type { TurnTracker } from "../../conversation/turnTracker.ts";
 import type { BundleKbRegistry } from "../../memory/bundleKbRegistry.ts";
 import { getValidated, validate } from "../../middleware/validate.ts";
 import type { HostResourcePreamble } from "../../pi/hostResourcePreamble.ts";
@@ -50,6 +51,7 @@ import {
   updateSessionSchema,
 } from "./schemas.ts";
 import { registerTriggerRoutes } from "./triggers.ts";
+import { registerTurnRoutes } from "./turns.ts";
 import { registerWorkflowRoutes, type WorkflowRouteDeps } from "./workflow.ts";
 
 /** Registers the session collection routes (`GET /` list, `POST /` create). */
@@ -189,6 +191,7 @@ export function createSessionsRouter(
   postSystemNote: SystemNotePoster,
   usage: UsageStore,
   runStore: RunStore,
+  turns: TurnTracker,
   bundleKb?: BundleKbRegistry,
 ): Router {
   const router = Router();
@@ -219,6 +222,7 @@ export function createSessionsRouter(
   });
   registerTriggerRoutes(router, store, triggers, triggerEngine);
   registerParticipantRoutes(router, store, participants);
+  registerTurnRoutes(router, { store, participants, turns });
   registerEnvironmentRoutes(router, store, environments);
   registerResourceRoutes(router, {
     store,

@@ -1595,6 +1595,35 @@ export interface CreateSessionRequest {
   memory?: MemoryBinding;
 }
 
+/** `POST /api/session-launches`: create a session and send Prime one prompt. */
+export interface SessionLaunchRequest {
+  bundleId: string;
+  prompt: string;
+}
+
+export interface SessionLaunchResponse {
+  sessionId: string;
+  /** Prime's home Conversation, where the prompt was posted. */
+  conversationId: string;
+  /** The launch prompt's Message id; poll the turn it started with it. */
+  turnId: string;
+  sessionUrl: string;
+}
+
+/**
+ * Where one launched Prime turn is: `running` until its Run settles, then
+ * `completed` with a reply, or `failed` when it ended without one.
+ */
+export type LaunchTurnStatus = "running" | "completed" | "failed";
+
+/** `GET /api/sessions/:id/turns/:turnId`. */
+export interface LaunchTurnResponse {
+  status: LaunchTurnStatus;
+  done: boolean;
+  reply: string | null;
+  error: string | null;
+}
+
 export interface UpdateSessionRequest {
   name?: string;
   archived?: boolean;

@@ -76,6 +76,8 @@ import {
   type OutgoingPrompt,
   type PiStdoutEvent,
   PRIME_AGENT_ID,
+  type PromptPlacement,
+  type PromptSubmission,
   type SentPrompt,
   type SessionAgents,
 } from "./types.ts";
@@ -265,6 +267,8 @@ export interface SendToAgentOptions {
   /** The human whose message this is, when it came from a person; stamped on the
    * Run this opens so remote tools route to their host. */
   audienceParticipantId?: string;
+  /** The Message this delivers; its placement is reported under this id. */
+  messageId?: string;
 }
 
 /** A session's selector tags, read synchronously at spawn. */
@@ -1039,28 +1043,35 @@ function readDisposition(
 
 /**
  * Forgets the prompts Pi queued, or is about to, as it clears its queue, so
- * their answers are ignored.
+ * their answers are ignored. Returns them so their Messages can be reported
+ * dropped.
  */
-function forgetQueuedPrompts(agent: AgentProcess): void {
+function forgetQueuedPrompts(agent: AgentProcess): SentPrompt[] {
+  const forgotten: SentPrompt[] = [];
   for (const [id, { prompt }] of agent.sent) {
-    if (!prompt.runId) agent.sent.delete(id);
+    if (prompt.runId) continue;
+    agent.sent.delete(id);
+    forgotten.push(prompt);
   }
+  return forgotten;
 }
 
 /**
  * Writes `clear_queue` then `abort`. Pi keeps its queue across an abort and
- * would fold it into the next prompt's run, so it is cleared too.
+ * would fold it into the next prompt's run, so it is cleared too. Returns the
+ * prompts the cleared queue dropped.
  */
-function writeAbort(agent: AgentProcess): void {
+function writeAbort(agent: AgentProcess): SentPrompt[] {
   agent.aborted = true;
   agent.pendingAbortId = randomUUID();
-  forgetQueuedPrompts(agent);
+  const forgotten = forgetQueuedPrompts(agent);
   for (const command of [
     { id: randomUUID(), type: "clear_queue" },
     { id: agent.pendingAbortId, type: "abort" },
   ]) {
     agent.child.stdin.write(`${JSON.stringify(command)}\n`);
   }
+  return forgotten;
 }
 
 /** Removes and returns the prompt a Pi `response` answers. */
@@ -1178,6 +1189,10 @@ export class PiAgentManager {
   /** Sessions being torn down, whose settling Runs the lobby shouldn't hear of. */
   private readonly disposing = new Set<string>();
   private onDisposed?: (sessionId: string) => void;
+  /** Told where each Message-carrying prompt landed. */
+  private onPromptPlaced?: (placement: PromptPlacement) => void;
+  /** Told of every prompt written to a process. */
+  private onPromptSubmitted?: (submission: PromptSubmission) => void;
   /** Prime spawns awaiting memory resolution, so concurrent {@link ensure}
    * calls share one; cleared by {@link dispose} to cancel a pending spawn. */
   private readonly ensuring = new Map<string, Promise<void>>();
@@ -1573,6 +1588,7 @@ export class PiAgentManager {
     existing.currentMessageId = null;
     existing.aborted = true;
     existing.intentionalKill = true;
+    this.dropUnanswered(sessionId, existing);
     existing.child.kill();
     this.clearCutTurn(sessionId, existing);
     // The killed process will never emit `agent_settled`, so settle here: the
@@ -1810,6 +1826,7 @@ export class PiAgentManager {
       streamingBehavior: streamingBehavior(options.delivery ?? "auto"),
       ingress: options.ingress ?? "reaction",
       audienceParticipantId: options.audienceParticipantId,
+      messageId: options.messageId,
     });
   }
 
@@ -1827,7 +1844,14 @@ export class PiAgentManager {
       return;
     }
     // Opened now rather than on Pi's answer, so admission sees the agent busy.
-    if (!agent.busy) prompt.runId = this.openRun(sessionId, agent, prompt);
+    // Pi's answer confirms the placement or moves it (onPromptAnswered).
+    if (!agent.busy) {
+      prompt.runId = this.openRun(sessionId, agent, prompt);
+      this.place(sessionId, agent, prompt.messageId, {
+        runId: prompt.runId,
+        confirmed: false,
+      });
+    }
     this.writePrompt(sessionId, agent, text, prompt);
     this.notifyStatus(sessionId);
   }
@@ -1877,6 +1901,11 @@ export class PiAgentManager {
 
     agent.sent.set(id, { text, prompt });
     agent.busy = true;
+    this.onPromptSubmitted?.({
+      sessionId,
+      agentId: agent.agentId,
+      ...(prompt.messageId ? { messageId: prompt.messageId } : {}),
+    });
     agent.child.stdin.write(
       `${JSON.stringify({ id, type: "prompt", message, streamingBehavior: prompt.streamingBehavior })}\n`,
     );
@@ -1900,7 +1929,7 @@ export class PiAgentManager {
       `[pi:${sessionId}:${agentId}] abort`,
       JSON.stringify({ role: agent.role }),
     );
-    writeAbort(agent);
+    this.dropCleared(sessionId, agent, writeAbort(agent));
     return true;
   }
 
@@ -1979,6 +2008,7 @@ export class PiAgentManager {
     this.sessions.delete(sessionId);
     this.disposing.add(sessionId);
     for (const agent of session?.agents.values() ?? []) {
+      this.dropUnanswered(sessionId, agent);
       this.killQuietly(agent);
     }
     this.cancelRuns(sessionId);
@@ -2023,6 +2053,69 @@ export class PiAgentManager {
   /** Registers the one listener told when a session is disposed. */
   useOnDisposed(handler: (sessionId: string) => void): void {
     this.onDisposed = handler;
+  }
+
+  /** Reports dropped the Messages whose prompts a cleared queue discarded. */
+  private dropCleared(
+    sessionId: string,
+    agent: AgentProcess,
+    prompts: SentPrompt[],
+  ): void {
+    for (const prompt of prompts) {
+      this.place(sessionId, agent, prompt.messageId, {
+        dropped: "The prompt was cleared from the agent's queue.",
+      });
+    }
+  }
+
+  /** Reports dropped every Message whose prompt a dead process never answered
+   * or still held; no answer can come for it now. */
+  private dropUnanswered(sessionId: string, agent: AgentProcess): void {
+    const unanswered = [
+      ...[...agent.sent.values()].map(({ prompt }) => prompt),
+      ...agent.heldPrompts.map(({ prompt }) => prompt),
+    ];
+    for (const prompt of unanswered) {
+      this.place(sessionId, agent, prompt.messageId, {
+        dropped: "The agent stopped before it answered the prompt.",
+      });
+    }
+  }
+
+  /** Registers the one listener told where each Message's prompt landed. */
+  usePromptPlacement(handler: (placement: PromptPlacement) => void): void {
+    this.onPromptPlaced = handler;
+  }
+
+  /** Reports where a prompt landed, when it carries a Message. */
+  /** Registers the one listener told of every prompt written to a process. */
+  usePromptSubmission(handler: (submission: PromptSubmission) => void): void {
+    this.onPromptSubmitted = handler;
+  }
+
+  /** Whether `agent` is still the live process for its id. */
+  private isLive(sessionId: string, agent: AgentProcess): boolean {
+    return this.sessions.get(sessionId)?.agents.get(agent.agentId) === agent;
+  }
+
+  private place(
+    sessionId: string,
+    agent: AgentProcess,
+    messageId: string | undefined,
+    where:
+      | { runId: RunId; confirmed: boolean; queued?: boolean }
+      | { dropped: string },
+  ): void {
+    if (!messageId) return;
+    // A replaced process's late answer says nothing about the live one.
+    if ("runId" in where && !this.isLive(sessionId, agent)) return;
+    this.onPromptPlaced?.({
+      sessionId,
+      agentId: agent.agentId,
+      homeConversationId: agent.homeConversationId,
+      messageId,
+      ...where,
+    });
   }
 
   /**
@@ -2443,6 +2536,10 @@ export class PiAgentManager {
       return;
     }
 
+    // A replaced, crashed or disposed process can still flush buffered output;
+    // it must not drive the live process's Runs or turns. Exit and error
+    // handling is wired separately and still runs.
+    if (!this.isLive(sessionId, agent)) return;
     const handler = this.eventHandlers[event.type ?? ""];
     handler?.({ sessionId, agent, descriptor: toDescriptor(agent), event });
   }
@@ -2687,6 +2784,9 @@ export class PiAgentManager {
       console.error(
         `[pi:${sessionId}:${agent.agentId}] prompt rejected: ${String(event.error)}`,
       );
+      this.place(sessionId, agent, prompt.messageId, {
+        dropped: "The agent rejected the prompt.",
+      });
       this.dropPrompt(
         sessionId,
         agent,
@@ -2696,12 +2796,59 @@ export class PiAgentManager {
       );
       return;
     }
-    const disposition = readDisposition(event.data);
+    this.followDisposition(
+      sessionId,
+      agent,
+      prompt,
+      readDisposition(event.data),
+    );
+  }
+
+  /** Settles or attributes a prompt by what Pi did with it. */
+  private followDisposition(
+    sessionId: string,
+    agent: AgentProcess,
+    prompt: SentPrompt,
+    disposition: (typeof DISPOSITIONS)[number] | undefined,
+  ): void {
     if (disposition === "handled") {
+      this.place(sessionId, agent, prompt.messageId, {
+        dropped: "The agent handled the prompt without a reply.",
+      });
       this.dropPrompt(sessionId, agent, prompt, "completed");
-    } else if (disposition === "started") {
-      this.onPromptStarted(sessionId, agent, prompt);
+      return;
     }
+    if (disposition === "started")
+      this.onPromptStarted(sessionId, agent, prompt);
+    this.confirmPlacement(sessionId, agent, prompt, disposition);
+  }
+
+  /**
+   * Reports the Run Pi's answer put a Message's prompt in: after `started`, the
+   * Run onPromptStarted keeps or opens; after `queued`, the Run in flight that
+   * will consume it. With no such Run, or no disposition to go on, the prompt
+   * is reported dropped rather than guessed at.
+   */
+  private confirmPlacement(
+    sessionId: string,
+    agent: AgentProcess,
+    prompt: SentPrompt,
+    disposition: (typeof DISPOSITIONS)[number] | undefined,
+  ): void {
+    const current = this.runs.current(sessionId, agent.agentId);
+    if (disposition && current) {
+      this.place(sessionId, agent, prompt.messageId, {
+        runId: current.id,
+        confirmed: true,
+        ...(disposition === "queued" ? { queued: true } : {}),
+      });
+      return;
+    }
+    this.place(sessionId, agent, prompt.messageId, {
+      dropped: disposition
+        ? "The agent took the prompt, but no run to follow it in."
+        : "The agent did not say what it did with the prompt.",
+    });
   }
 
   /**
@@ -2865,6 +3012,7 @@ export class PiAgentManager {
     agent: AgentProcess,
     message: string,
   ): void {
+    this.dropUnanswered(sessionId, agent);
     if (!agent.busy && !agent.currentMessageId) return;
     const messageId = agent.currentMessageId ?? undefined;
     agent.currentMessageId = null;

@@ -276,6 +276,7 @@ export class FanOutEngine {
       ingress: request.ingress ?? member.ingress,
       delivery: request.delivery,
       audienceParticipantId: audienceOf(message),
+      messageId: message.id,
     };
     const performNow = () =>
       this.connectors()
