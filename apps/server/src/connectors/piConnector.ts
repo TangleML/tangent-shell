@@ -47,6 +47,7 @@ export class PiConnector implements Connector {
       delivery: request.delivery,
       ingress: request.ingress,
       audienceParticipantId: request.audienceParticipantId,
+      messageId: request.messageId,
     });
     return { delivered: true };
   }

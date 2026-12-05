@@ -40,6 +40,11 @@ export interface DeliveryRequest {
    * agent/automation delivery.
    */
   audienceParticipantId?: string;
+  /**
+   * The Message this delivery carries. A connector that can tell which Run took
+   * it up reports that under this id.
+   */
+  messageId?: string;
 }
 
 /** What became of a delivery. `reason` is set only when it was refused. */

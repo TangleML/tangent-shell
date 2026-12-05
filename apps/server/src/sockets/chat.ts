@@ -27,7 +27,10 @@ import type { Server, Socket } from "socket.io";
 
 import { resolveUserIdentity } from "../auth/identity.ts";
 import type { ConnectorRegistry } from "../connectors/connectorRegistry.ts";
-import type { ConversationRouter } from "../conversation/conversationRouter.ts";
+import type {
+  ConversationRouter,
+  PostResult,
+} from "../conversation/conversationRouter.ts";
 import {
   orchestratorConversationFor,
   participantForConversation,
@@ -78,6 +81,12 @@ export interface ChatHandlerDeps {
   participantService: ParticipantService;
   presence: PresenceTracker;
 }
+
+/** What posting a human turn needs from {@link ChatHandlerDeps}. */
+export type ChatPostDeps = Pick<
+  ChatHandlerDeps,
+  "store" | "pi" | "connectors" | "conversations" | "participantService"
+>;
 
 /**
  * Cancels a participant's Run through whichever connector holds it. The client
@@ -543,12 +552,18 @@ export async function handleChatMessage(
   await postChatMessage(deps, author, session, payload);
 }
 
-async function postChatMessage(
-  deps: ChatHandlerDeps,
+/**
+ * The `chat:message` path for a caller that already resolved the session and the
+ * author: wakes a cold session, resolves mentions, and posts. `messageId` lets
+ * the caller name the Message it will later look the turn up by.
+ */
+export async function postChatMessage(
+  deps: ChatPostDeps,
   author: ChatAuthor,
   session: Session,
   payload: ChatMessagePayload,
-): Promise<void> {
+  messageId?: string,
+): Promise<PostResult> {
   const { store, pi, connectors, conversations, participantService } = deps;
   // Target thread: the orchestrator's home Conversation by default, or a
   // specific sub-agent so users can steer it from its own tab.
@@ -567,7 +582,8 @@ async function postChatMessage(
     await ensureSessionAgents(store, pi, connectors, session);
   }
 
-  await conversations.post({
+  return conversations.post({
+    id: messageId,
     sessionId: session.id,
     conversationId,
     author,

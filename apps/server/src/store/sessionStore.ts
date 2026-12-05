@@ -3,14 +3,23 @@ import {
   type Capability,
   type ChatMessage,
   type ConnectorDescriptor,
+  DEFAULT_SESSION_ACCESS_POLICY,
   type MemoryBinding,
   type PinnedArtifact,
   type Session,
+  type SessionAccessPolicy,
   type SessionConfigMeta,
   type SubagentStatus,
   type UpdateSessionRequest,
   type UserIdentity,
 } from "@tangent/shared/contracts.ts";
+
+/** The access policy a new session is written with. */
+export function initialAccessPolicy(
+  input: CreateSessionParams,
+): SessionAccessPolicy {
+  return input.accessPolicy ?? DEFAULT_SESSION_ACCESS_POLICY;
+}
 
 /**
  * Folds an {@link UpdateSessionRequest} over the stored session, leaving an
@@ -58,6 +67,11 @@ export interface CreateSessionParams {
   tags?: string[];
   /** The session's resolved memory binding (bundle default or create override). */
   memory?: MemoryBinding;
+  /**
+   * Who may access the session from the moment it exists. Defaults to
+   * {@link DEFAULT_SESSION_ACCESS_POLICY}.
+   */
+  accessPolicy?: SessionAccessPolicy;
 }
 
 /**

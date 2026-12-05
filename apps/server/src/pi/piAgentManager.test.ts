@@ -33,7 +33,11 @@ import {
   type SendToAgentOptions,
   SessionMaintenanceError,
 } from "./piAgentManager.ts";
-import type { ConversationEventSink } from "./types.ts";
+import type {
+  ConversationEventSink,
+  PromptPlacement,
+  PromptSubmission,
+} from "./types.ts";
 
 /**
  * Minimal stand-in for a Pi child process. It records stdin writes and lets a
@@ -2159,4 +2163,192 @@ test("an xAI-only install spawns Prime without a missing-credentials warning", a
       "direct xAI access is not treated as missing credentials",
     );
   });
+});
+
+/** Collects every prompt placement the manager reports. */
+function trackPlacements(h: ReturnType<typeof makeManager>) {
+  const placements: PromptPlacement[] = [];
+  h.pi.usePromptPlacement((placement) => placements.push(placement));
+  return placements;
+}
+
+/** A placement reduced to what a test asserts on. */
+function where(placement: PromptPlacement | undefined) {
+  if (!placement) return undefined;
+  return "runId" in placement
+    ? { messageId: placement.messageId, runId: placement.runId }
+    : { messageId: placement.messageId, dropped: placement.dropped };
+}
+
+test("a Message's prompt to an idle agent is placed in the Run it opens, and Pi's start confirms it", async () => {
+  const h = makeManager();
+  await h.pi.ensure("s1", "/tmp/s1");
+  const child = h.spawns[0].child;
+  const placements = trackPlacements(h);
+
+  sendPrime(h, "hello", { messageId: "m1" });
+  const run = h.runs.current("s1", PRIME_AGENT_ID)?.id;
+  answer(child, "started");
+
+  assert.ok(run);
+  assert.deepEqual(placements.map(where), [
+    { messageId: "m1", runId: run },
+    { messageId: "m1", runId: run },
+  ]);
+  assert.equal(placements[0]?.homeConversationId, PRIME_AGENT_ID);
+  assert.deepEqual(
+    placements.map((placement) =>
+      "confirmed" in placement ? placement.confirmed : undefined,
+    ),
+    [false, true],
+    "the delivery's Run is provisional until Pi's answer confirms it",
+  );
+  h.pi.dispose("s1");
+});
+
+test("a Message's prompt Pi queues into the Run in flight is placed in that Run", async () => {
+  const h = makeManager();
+  await h.pi.ensure("s1", "/tmp/s1");
+  const child = h.spawns[0].child;
+  sendPrime(h, "first");
+  startTurn(child);
+  const inFlight = h.runs.current("s1", PRIME_AGENT_ID)?.id;
+  const placements = trackPlacements(h);
+
+  sendPrime(h, "second", { messageId: "m2" });
+  assert.deepEqual(
+    placements,
+    [],
+    "a busy agent places nothing until Pi answers",
+  );
+  answer(child, "queued");
+
+  assert.ok(inFlight);
+  assert.deepEqual(placements.map(where), [
+    { messageId: "m2", runId: inFlight },
+  ]);
+  h.pi.dispose("s1");
+});
+
+test("a prompt Pi starts after the Run it was written into settled is placed in the new Run", async () => {
+  const h = makeManager();
+  await h.pi.ensure("s1", "/tmp/s1");
+  const child = h.spawns[0].child;
+  sendPrime(h, "first");
+  const firstId = promptIds(child)[0];
+  startTurn(child);
+  const first = h.runs.current("s1", PRIME_AGENT_ID)?.id;
+  const placements = trackPlacements(h);
+
+  sendPrime(h, "second", { messageId: "m2" });
+  settle(child);
+  answer(child, "started");
+  const second = h.runs.current("s1", PRIME_AGENT_ID)?.id;
+
+  assert.ok(firstId && first && second);
+  assert.notEqual(second, first);
+  assert.deepEqual(placements.map(where), [{ messageId: "m2", runId: second }]);
+  h.pi.dispose("s1");
+});
+
+test("a Message's prompt Pi handles or rejects is reported dropped", async () => {
+  const h = makeManager();
+  await h.pi.ensure("s1", "/tmp/s1");
+  const child = h.spawns[0].child;
+  const placements = trackPlacements(h);
+
+  sendPrime(h, "/command", { messageId: "m-handled" });
+  answer(child, "handled");
+  sendPrime(h, "bad", { messageId: "m-rejected" });
+  emitPi(child, {
+    type: "response",
+    id: promptIds(child).at(-1),
+    command: "prompt",
+    success: false,
+    error: "token sk-secret-value refused",
+  });
+
+  const dropped = placements.filter((placement) => "dropped" in placement);
+  assert.deepEqual(
+    dropped.map((placement) => placement.messageId),
+    ["m-handled", "m-rejected"],
+  );
+  assert.ok(
+    dropped.every(
+      (placement) =>
+        "dropped" in placement && !placement.dropped.includes("sk-"),
+    ),
+    "Pi's raw error text is not passed on",
+  );
+  h.pi.dispose("s1");
+});
+
+test("a prompt that carries no Message reports no placement", async () => {
+  const h = makeManager();
+  await h.pi.ensure("s1", "/tmp/s1");
+  const child = h.spawns[0].child;
+  const placements = trackPlacements(h);
+  sendPrime(h, "a trigger's prompt");
+  answer(child, "started");
+  assert.deepEqual(placements, []);
+  h.pi.dispose("s1");
+});
+
+test("a Message's prompt is reported dropped when Pi gives no disposition, its queue is cleared, or its process dies", async () => {
+  const h = await (async () => {
+    const m = makeManager();
+    await m.pi.ensure("s1", "/tmp/s1");
+    return m;
+  })();
+  const child = h.spawns[0].child;
+  const placements = trackPlacements(h);
+
+  sendPrime(h, "no disposition", { messageId: "m-silent" });
+  emitPi(child, {
+    type: "response",
+    id: promptIds(child).at(-1),
+    command: "prompt",
+    success: true,
+    data: {},
+  });
+  settle(child);
+
+  sendPrime(h, "first");
+  startTurn(child);
+  sendPrime(h, "queued", { messageId: "m-queued" });
+  h.pi.abort("s1", PRIME_AGENT_ID);
+  answerAbort(child);
+  settle(child, true);
+
+  sendPrime(h, "unanswered", { messageId: "m-lost" });
+  h.pi.dispose("s1");
+
+  const dropped = placements.filter((placement) => "dropped" in placement);
+  assert.deepEqual(
+    dropped.map((placement) => placement.messageId),
+    ["m-silent", "m-queued", "m-lost"],
+  );
+});
+
+test("every prompt written to Pi is reported as submitted, and a queued placement says so", async () => {
+  const h = makeManager();
+  await h.pi.ensure("s1", "/tmp/s1");
+  const child = h.spawns[0].child;
+  const submissions: PromptSubmission[] = [];
+  h.pi.usePromptSubmission((submission) => submissions.push(submission));
+  const placements = trackPlacements(h);
+
+  sendPrime(h, "first", { messageId: "m1" });
+  startTurn(child);
+  sendPrime(h, "no message");
+  sendPrime(h, "second", { messageId: "m2" });
+  answer(child, "queued");
+
+  assert.deepEqual(
+    submissions.map((submission) => submission.messageId ?? null),
+    ["m1", null, "m2"],
+  );
+  const queued = placements.find((placement) => placement.messageId === "m2");
+  assert.ok(queued && "runId" in queued && queued.queued === true);
+  h.pi.dispose("s1");
 });

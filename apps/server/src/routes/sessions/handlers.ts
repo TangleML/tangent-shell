@@ -288,24 +288,57 @@ async function seedWelcomeMessage(
 }
 
 /**
- * Provisions a new session from an uploaded Configuration Bundle: installs it
- * into the session root, records its metadata, applies host seed resources, and
- * spawns Prime with the resolved per-session config. On an invalid bundle the
- * just-created session is removed so a failed upload leaves nothing
- * half-provisioned.
+ * Tears a session down the way `DELETE /api/sessions/:id` does, for one that
+ * failed partway through provisioning. Agents and triggers go first, so a
+ * failed delete cannot leave them running, and every step runs whatever the
+ * others do. Failed steps are logged beside the error that caused the
+ * teardown and never thrown, so the caller still reports that error.
  */
-async function createSessionFromBundle(
-  deps: SessionCreateDeps,
+export async function discardSession(
+  deps: Pick<SessionCreateDeps, "store" | "pi" | "triggerEngine">,
   sessionId: string,
-  rootPath: string,
-  zipBuffer: Buffer,
-  user: UserIdentity | undefined,
-  resources: HostResourceInput[],
-  env: Record<string, string> | undefined,
-  memoryOverride: MemoryBinding | undefined,
-  res: Response,
+  cause: unknown,
 ): Promise<void> {
+  const steps = [
+    () => deps.pi.dispose(sessionId),
+    () => deps.triggerEngine.dispose(sessionId),
+    () => removeSessionQmdState(sessionId),
+    () => deps.store.deleteSession(sessionId),
+  ];
+  const results = await Promise.allSettled(steps.map(async (step) => step()));
+  const failures = results.flatMap((result) =>
+    result.status === "rejected" ? [result.reason] : [],
+  );
+  if (failures.length === 0) return;
+  console.error(
+    `[sessions] teardown of ${sessionId} after "${String((cause as Error)?.message ?? cause)}" left ${failures.length} step(s) failed:`,
+    ...failures,
+  );
+}
+
+/** What {@link installSessionBundle} provisions a created session with. */
+export interface InstallSessionInput {
+  zipBuffer: Buffer;
+  user: UserIdentity | undefined;
+  resources: HostResourceInput[];
+  env: Record<string, string> | undefined;
+  memory: MemoryBinding | undefined;
+}
+
+/**
+ * Installs the bundle into the session root, records its metadata, applies host
+ * seed resources, and spawns Prime with the resolved per-session config. On an
+ * invalid bundle the just-created session is removed so a failed upload leaves
+ * nothing half-provisioned, and the error is rethrown.
+ */
+export async function installSessionBundle(
+  deps: SessionCreateDeps,
+  created: Session,
+  input: InstallSessionInput,
+): Promise<Session | undefined> {
   const { store, pi, triggerEngine } = deps;
+  const { id: sessionId, rootPath } = created;
+  const { zipBuffer, user, resources, env } = input;
   try {
     const installed = await installBundle(zipBuffer, rootPath);
     const { manifest, config } = installed;
@@ -333,7 +366,7 @@ async function createSessionFromBundle(
       deps,
       sessionId,
       rootPath,
-      memoryOverride ?? config.memory,
+      input.memory ?? config.memory,
     );
     seedBundleKb(deps, binding, installed);
 
@@ -347,11 +380,10 @@ async function createSessionFromBundle(
       homeConversationId: primaryConversationId,
       env,
     });
-    res.status(201).json({ session: withConfig });
+    return withConfig;
   } catch (err) {
-    await store.deleteSession(sessionId);
-    removeSessionQmdState(sessionId);
-    res.status(400).json({ error: (err as Error).message });
+    await discardSession(deps, sessionId, err);
+    throw err;
   }
 }
 
@@ -385,24 +417,25 @@ export async function handleCreateSession(
   // Oktasso JWT cookie so every agent spawned for the session knows who
   // it's helping.
   const user = resolveUserIdentity(req.headers) ?? undefined;
-  const session = await deps.store.createSession({
+  const created = await deps.store.createSession({
     name: body.name,
     user,
     env: body.env,
     tags: body.tags,
   });
 
-  await createSessionFromBundle(
-    deps,
-    session.id,
-    session.rootPath,
-    zipBuffer,
-    user,
-    body.resources ?? [],
-    body.env,
-    body.memory,
-    res,
-  );
+  try {
+    const session = await installSessionBundle(deps, created, {
+      zipBuffer,
+      user,
+      resources: body.resources ?? [],
+      env: body.env,
+      memory: body.memory,
+    });
+    res.status(201).json({ session });
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message });
+  }
 }
 
 /**

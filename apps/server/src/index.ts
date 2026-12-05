@@ -24,6 +24,7 @@ import { ParticipantRegistry } from "./conversation/participantRegistry.ts";
 import { ParticipantService } from "./conversation/participantService.ts";
 import { ReactorRegistry } from "./conversation/reactorRegistry.ts";
 import { ResourceCatalog } from "./conversation/resourceCatalog.ts";
+import { TurnTracker } from "./conversation/turnTracker.ts";
 import { ExternalSubagentGateway } from "./external/externalSubagentGateway.ts";
 import { RelayRegistry } from "./mcp/relayRegistry.ts";
 import { createRelayReport } from "./mcp/relayReport.ts";
@@ -60,6 +61,8 @@ import { createInternalSessionRouter } from "./routes/internalSession.ts";
 import { createInternalTriggersRouter } from "./routes/internalTriggers.ts";
 import { createMcpRelayRouter } from "./routes/mcp.ts";
 import { createMeRouter } from "./routes/me.ts";
+import { createSessionLaunchesRouter } from "./routes/sessionLaunches.ts";
+import type { SessionCreateDeps } from "./routes/sessions/handlers.ts";
 import { createSessionsRouter } from "./routes/sessions/index.ts";
 import { createSharedFoldersRouter } from "./routes/sharedFolders.ts";
 import { RunRegistry } from "./runs/runRegistry.ts";
@@ -69,7 +72,7 @@ import {
   createSessionStatusHandler,
   createSubagentUpdateHandler,
 } from "./sockets/agentEvents.ts";
-import { registerChatHandlers } from "./sockets/chat.ts";
+import { type ChatHandlerDeps, registerChatHandlers } from "./sockets/chat.ts";
 import {
   createMemoryRememberedHandler,
   createMemorySuggestionHandler,
@@ -259,12 +262,16 @@ const conversations = new ConversationRouter(
   correlations,
   admission,
 );
+// Follows each HTTP-launched Prime turn off the same event stream and Run
+// settlements the sockets see, so a launch caller can poll for the reply.
+const turns = new TurnTracker();
 // The one settle listener: release a wake held behind the Run, tell list views
 // how the session's work ended, and — when it settled `failed` — surface a
 // `run-error` cause in its home Conversation so a supervisor can react. A
 // boot-stale row is settled by `failStaleRuns` writing the store directly, not
 // through `settle`, so it never reaches here.
 runs.useOnSettled((run, settlement) => {
+  turns.settle(run, settlement);
   admission.release(run);
   pi.recordSettled(run, settlement);
   // A file an agent writes isn't announced, so a finished run may have added some.
@@ -296,8 +303,12 @@ runs.useOnSettled((run, settlement) => {
 // Shared event sink: a participant's streaming events, roster changes and posted
 // messages land the same way whether it runs locally (PiAgentManager), in a
 // remote environment, or entirely outside Tangent.
+const relayAgentEvent = createAgentEventHandler(io, store, conversations);
 const agentHandlers: ConversationEventSink = {
-  onAgentEvent: createAgentEventHandler(io, store, conversations),
+  onAgentEvent: (sessionId, agent, event) => {
+    relayAgentEvent(sessionId, agent, event);
+    turns.observe(sessionId, agent, event);
+  },
   onSubagentUpdate: createSubagentUpdateHandler(io, store, conversations),
   onAgentMessage: createAgentMessageHandler(conversations),
   onSessionStatus: createSessionStatusHandler(io),
@@ -331,7 +342,12 @@ const pi = new PiAgentManager(
   hostResourcePreamble,
   (sessionId) => store.selectorsOf(sessionId),
 );
-pi.useOnDisposed((sessionId) => conversations.forgetSession(sessionId));
+pi.usePromptPlacement((placement) => turns.placed(placement));
+pi.usePromptSubmission((submission) => turns.submitted(submission));
+pi.useOnDisposed((sessionId) => {
+  conversations.forgetSession(sessionId);
+  turns.abandonSession(sessionId);
+});
 pi.useTranscript(
   async (sessionId) => (await store.getMessages(sessionId)).length > 0,
 );
@@ -489,8 +505,47 @@ app.use(
     },
     usage,
     runStore,
+    turns,
     bundleKb,
   ),
+);
+
+const chatDeps: ChatHandlerDeps = {
+  io,
+  store,
+  pi,
+  connectors,
+  conversations,
+  memory,
+  onRemembered: onMemoryRemembered,
+  triggerEngine,
+  emitUiCommand,
+  emitSubagentDismissed,
+  participantService,
+  presence,
+};
+const sessionCreateDeps: SessionCreateDeps = {
+  store,
+  pi,
+  triggerEngine,
+  agentBundleStore,
+  memory,
+  resources: resourceCatalog,
+  sharedFolders: sharedFolderStore,
+  hostPreamble: hostResourcePreamble,
+  emitResourcesUpdated,
+  bundleKb,
+};
+// Creates a session for the authenticated caller and starts one Prime turn,
+// through the same create and chat paths the UI uses; poll the turn at
+// /api/sessions/:id/turns/:turnId.
+app.use(
+  "/api/session-launches",
+  createSessionLaunchesRouter({
+    create: sessionCreateDeps,
+    chat: chatDeps,
+    turns,
+  }),
 );
 app.use(
   "/api/agent-bundles",
@@ -598,20 +653,7 @@ app.use(
 // consistent `{ error }` shape (Express 5 forwards rejected promises to it).
 app.use(errorHandler);
 
-registerChatHandlers({
-  io,
-  store,
-  pi,
-  connectors,
-  conversations,
-  memory,
-  onRemembered: onMemoryRemembered,
-  triggerEngine,
-  emitUiCommand,
-  emitSubagentDismissed,
-  participantService,
-  presence,
-});
+registerChatHandlers(chatDeps);
 
 httpServer.listen(PORT, () => {
   console.log(`[server] listening on http://localhost:${PORT}`);

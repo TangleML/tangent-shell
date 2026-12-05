@@ -125,6 +125,43 @@ export interface SentPrompt {
   audienceParticipantId?: string;
   /** The Run it opened by finding the agent idle. */
   runId?: RunId;
+  /** The Message this prompt delivers, when a posted Message woke the agent. */
+  messageId?: string;
+}
+
+/**
+ * Where an agent put the prompt for one Message. `provisional` is the Run the
+ * server opened on delivery, before Pi said anything: work an extension starts
+ * meanwhile can land in it, so it is never the answer on its own. `confirmed`
+ * comes from Pi's own answer to the prompt (`started` or `queued`), and only
+ * output after it belongs to the prompt. `dropped` means no Run will answer it
+ * (handled, rejected, unanswerable, or lost with its process or queue).
+ */
+export type PromptPlacement = {
+  sessionId: string;
+  agentId: string;
+  homeConversationId: string;
+  messageId: string;
+} & (
+  | {
+      runId: RunId;
+      confirmed: boolean;
+      /** Confirmed by `queued`: folded into a Run already serving other work. */
+      queued?: boolean;
+    }
+  | { dropped: string }
+);
+
+/**
+ * A prompt written to an agent's process, with the Message it carries when it
+ * carries one. A follower uses it to notice another prompt reaching the same
+ * agent while it waits on its own: Pi gives no boundary between prompts that
+ * share a run.
+ */
+export interface PromptSubmission {
+  sessionId: string;
+  agentId: string;
+  messageId?: string;
 }
 
 /** A prompt's text with how it is, or was, written to Pi. */
