@@ -14,6 +14,7 @@ import {
   SessionDeleteConfirm,
   SessionRenameForm,
 } from "@/features/sessions/components/sessionActionForms";
+import { TestCollaboratorLink } from "@/features/sessions/components/TestCollaboratorLink";
 import { useBundleUpdate } from "@/features/sessions/hooks/useBundleUpdate";
 import { useDeleteSession } from "@/features/sessions/hooks/useDeleteSession";
 import { useReinstallBundle } from "@/features/sessions/hooks/useReinstallBundle";
@@ -146,6 +147,7 @@ export function SessionRowActions({
         </Popover>
       ) : null}
 
+      <TestCollaboratorLink sessionId={session.id} />
       <Popover open={deleteOpen} onOpenChange={setDeleteOpen}>
         <PopoverTrigger asChild>
           <Button variant="ghost" size="xs" tone="critical" onClick={stop}>

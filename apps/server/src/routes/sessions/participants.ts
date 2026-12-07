@@ -80,6 +80,7 @@ async function handleListParticipants(
   const views: ParticipantWithMemberships[] = await Promise.all(
     rows.map(async (participant) => ({
       ...toParticipantView(participant),
+      displayEmail: participants.liveDisplayEmail?.(session.id, participant.id),
       memberships: (
         await participants.membershipsOf(session.id, participant.id)
       ).map((membership) => toMembershipView(membership, participant.kind)),

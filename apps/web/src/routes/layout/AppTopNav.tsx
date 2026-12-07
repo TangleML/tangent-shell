@@ -1,8 +1,10 @@
 import { InlineStack } from "@tangent/ui-primitives/layout";
 import { Text } from "@tangent/ui-primitives/typography";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useMatch, useNavigate } from "@tanstack/react-router";
 
+import { SessionPresence } from "@/embed/components/SessionPresence";
 import { CurrentUserAvatar } from "@/features/user/components/CurrentUserAvatar";
+import { isLocalTangentDevelopment } from "@/shared/config/env";
 import { IconButton } from "@/shared/ui/patterns/icon-button";
 import { TopNav, TopNavLink } from "@/shared/ui/patterns/top-nav";
 
@@ -17,6 +19,10 @@ import { ThemeMenu } from "./ThemeMenu";
  */
 export function AppTopNav() {
   const navigate = useNavigate();
+  const chat = useMatch({
+    from: "/app/sessions/$sessionId",
+    shouldThrow: false,
+  });
   return (
     <TopNav
       brand={
@@ -37,6 +43,9 @@ export function AppTopNav() {
       }
       actions={
         <>
+          {isLocalTangentDevelopment() && chat && (
+            <SessionPresence sessionId={chat.params.sessionId} />
+          )}
           <ThemeMenu />
           <CurrentUserAvatar />
           <IconButton

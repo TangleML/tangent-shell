@@ -1,11 +1,6 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 
-import {
-  canEditBundles,
-  gateEnabled,
-  isAdmin,
-  requestEmail,
-} from "../auth/permissions.ts";
+import { canEditBundles, isAdmin, requestEmail } from "../auth/permissions.ts";
 import { ADMIN_EMAILS } from "../config.ts";
 import type { BundleEditorStore } from "../store/bundleEditorStore.ts";
 
@@ -21,17 +16,14 @@ export function rejectNonAdmin(
   res: Response,
   admins: ReadonlySet<string> = ADMIN_EMAILS,
 ): boolean {
-  if (!gateEnabled(admins)) return false;
   const email = requestEmail(req);
+  if (isAdmin(email, admins)) return false;
   if (!email) {
     res.status(401).json({ error: SIGN_IN_REQUIRED });
     return true;
   }
-  if (!isAdmin(email, admins)) {
-    res.status(403).json({ error: "Admin access required" });
-    return true;
-  }
-  return false;
+  res.status(403).json({ error: "Admin access required" });
+  return true;
 }
 
 /** Guards a route so only admins reach it. */
@@ -54,21 +46,17 @@ export function requireBundleEditor(
     res: Response,
     next: NextFunction,
   ): Promise<void> {
-    if (!gateEnabled(admins)) {
+    const email = requestEmail(req);
+    if (await canEditBundles(email, editors, admins)) {
       next();
       return;
     }
-    const email = requestEmail(req);
     if (!email) {
       res.status(401).json({ error: SIGN_IN_REQUIRED });
       return;
     }
-    if (!(await canEditBundles(email, editors, admins))) {
-      res
-        .status(403)
-        .json({ error: "Only bundle editors can upload or delete bundles" });
-      return;
-    }
-    next();
+    res
+      .status(403)
+      .json({ error: "Only bundle editors can upload or delete bundles" });
   };
 }

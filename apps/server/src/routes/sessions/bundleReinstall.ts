@@ -10,6 +10,7 @@ import {
   isAdmin,
   normalizeEmail,
   requestEmail,
+  sessionOwnedBy,
 } from "../../auth/permissions.ts";
 import { ADMIN_EMAILS } from "../../config.ts";
 import { orchestratorConversationFor } from "../../conversation/participantRegistry.ts";
@@ -64,7 +65,7 @@ function canManageSession(
   admins: ReadonlySet<string>,
 ): boolean {
   const owner = session.user?.email;
-  if (!owner) return true;
+  if (!owner) return sessionOwnedBy(session, email);
   if (email && normalizeEmail(email) === normalizeEmail(owner)) return true;
   return admins.size > 0 && isAdmin(email, admins);
 }

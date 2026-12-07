@@ -1,4 +1,5 @@
 import type { IncomingHttpHeaders } from "node:http";
+import type { Socket } from "node:net";
 
 import type { UserIdentity } from "@tangent/shared/contracts.ts";
 
@@ -6,6 +7,16 @@ import {
   AUTH_JWT_TOKEN_COOKIE_NAME,
   AUTH_JWT_TOKEN_HEADER_NAME,
 } from "../config.ts";
+import { HttpError } from "../middleware/errorHandler.ts";
+import {
+  devCollaboratorIdentity,
+  isDevCollaboratorEmail,
+} from "./devCollaborator.ts";
+
+interface IdentityRequest {
+  headers: IncomingHttpHeaders;
+  socket: Pick<Socket, "remoteAddress">;
+}
 
 /** Parses a raw `Cookie` header into a name->value map. */
 export function parseCookies(
@@ -66,6 +77,9 @@ function identityFromToken(token: string | undefined): UserIdentity | null {
     return null;
   }
 
+  if (isDevCollaboratorEmail(payload.email))
+    throw new HttpError(401, "Invalid test collaborator");
+
   return {
     email: payload.email,
     first_name: pickString(payload, ["first_name", "given_name"]),
@@ -88,7 +102,7 @@ function headerToken(headers: IncomingHttpHeaders): string | undefined {
 
 /**
  * Resolves the current {@link UserIdentity} from an incoming request's
- * credentials. Prefers an `Authorization: Bearer` JWT (the embed passes one
+ * credentials. Accepts a local test collaborator or an `Authorization: Bearer` JWT (the embed passes one
  * cross-origin, where cookies are unavailable), then the JWT in the
  * {@link AUTH_JWT_TOKEN_HEADER_NAME} header (for proxies that drop cookies),
  * then the Oktasso JWT in {@link AUTH_JWT_TOKEN_COOKIE_NAME}. The payload is
@@ -100,11 +114,17 @@ function headerToken(headers: IncomingHttpHeaders): string | undefined {
  * standard (`given_name` / `family_name`) and snake-case (`first_name` /
  * `last_name`) variants, defaulting to `""` when absent.
  */
-export function resolveUserIdentity(
-  headers: IncomingHttpHeaders,
-): UserIdentity | null {
+export function resolveUserIdentity({
+  headers,
+  socket,
+}: IdentityRequest): UserIdentity | null {
   const bearer = bearerToken(headers.authorization);
-  if (bearer) return identityFromToken(bearer);
+  if (bearer) {
+    return (
+      devCollaboratorIdentity(bearer, headers, socket?.remoteAddress) ??
+      identityFromToken(bearer)
+    );
+  }
 
   const forwarded = headerToken(headers);
   if (forwarded) return identityFromToken(forwarded);

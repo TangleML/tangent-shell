@@ -19,13 +19,24 @@ export function createParticipantPresenceEmitter(
   };
 }
 
-function presenceOf(tabs: ReadonlyMap<string, boolean>): Presence {
+interface ViewerTab {
+  focused: boolean;
+  displayEmail?: string;
+}
+
+function presenceOf(tabs: ReadonlyMap<string, ViewerTab>): Presence {
   if (tabs.size === 0) return "detached";
-  return [...tabs.values()].includes(true) ? "connected" : "away";
+  return [...tabs.values()].some((tab) => tab.focused) ? "connected" : "away";
 }
 
 export class PresenceTracker {
-  private readonly tabsByPerson = new Map<string, Map<string, boolean>>();
+  private readonly tabsByPerson = new Map<string, Map<string, ViewerTab>>();
+
+  /** A guest’s display address exists only while they are viewing this chat. */
+  displayEmail(sessionId: string, personId: string): string | undefined {
+    const tabs = this.tabsByPerson.get(`${sessionId}\u0000${personId}`);
+    return tabs?.values().next().value?.displayEmail;
+  }
 
   /** Returns a transition only when the person's aggregate presence changes. */
   update(
@@ -33,12 +44,13 @@ export class PresenceTracker {
     participantId: string,
     socketId: string,
     focused: boolean | null,
+    displayEmail?: string,
   ): Presence | undefined {
     const key = `${sessionId}\u0000${participantId}`;
-    const tabs = this.tabsByPerson.get(key) ?? new Map<string, boolean>();
+    const tabs = this.tabsByPerson.get(key) ?? new Map<string, ViewerTab>();
     const previous = presenceOf(tabs);
     if (focused === null) tabs.delete(socketId);
-    else tabs.set(socketId, focused);
+    else tabs.set(socketId, { focused, displayEmail });
     if (tabs.size) this.tabsByPerson.set(key, tabs);
     else this.tabsByPerson.delete(key);
     const next = presenceOf(tabs);
