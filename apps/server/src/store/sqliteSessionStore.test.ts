@@ -130,7 +130,7 @@ test("updating tags replaces them and refreshes selectorsOf", async () => {
   const updated = await store.updateSession(session.id, {
     tags: ["projectId:xyz"],
   });
-  assert.deepEqual(updated?.tags, ["projectId:xyz"]);
+  assert.deepEqual(updated?.session.tags, ["projectId:xyz"]);
   assert.deepEqual(store.selectorsOf(session.id), ["projectId:xyz"]);
 });
 
@@ -791,4 +791,45 @@ test("pinning a file already in the catalog makes it an artifact", async () => {
   const [entry] = await resources.listForSession(session.id);
   assert.equal(entry.kind, "artifact");
   assert.equal(entry.name, "Report");
+});
+
+test("concurrent title and access edits preserve the new project scope", async () => {
+  const store = newStore();
+  const chat = await store.createSession({
+    name: "First",
+    tags: ["projectId:old"],
+  });
+  await Promise.all([
+    store.updateSession(chat.id, {
+      accessPolicy: "restricted",
+      tags: ["projectId:new"],
+    }),
+    store.updateSession(chat.id, { name: "Renamed" }),
+  ]);
+  const saved = await store.getSession(chat.id);
+  assert.equal(saved?.accessPolicy, "restricted");
+  assert.deepEqual(saved?.tags, ["projectId:new"]);
+  assert.equal(saved?.name, "Renamed");
+});
+
+test("only the first of two matching privacy updates reports a policy change", async () => {
+  const store = newStore();
+  const session = await store.createSession({ name: "Shared chat" });
+  const writes = await Promise.all([
+    store.updateSession(session.id, { accessPolicy: "restricted" }),
+    store.updateSession(session.id, {
+      accessPolicy: "restricted",
+      name: "Renamed",
+    }),
+  ]);
+  assert.deepEqual(
+    writes.map((change) => change?.accessPolicyChanged),
+    [true, false],
+  );
+  assert.equal(writes[1]?.session.name, "Renamed");
+  assert.equal(
+    (await store.updateSession(session.id, { accessPolicy: "open" }))
+      ?.accessPolicyChanged,
+    true,
+  );
 });

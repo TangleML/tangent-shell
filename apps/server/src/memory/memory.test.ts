@@ -299,13 +299,16 @@ test("the binding schema allows at most one pi-memory leaf", () => {
 function sessionStoreWith(
   binding: MemoryBinding | undefined,
   bundleId?: string,
+  accessPolicy: "open" | "restricted" = "open",
 ): SessionStore {
   return {
     getSessionMemory: async () => binding,
-    getSession: async () =>
-      bundleId
-        ? { config: { id: bundleId, name: bundleId, version: "1" } }
-        : {},
+    getSession: async () => ({
+      accessPolicy,
+      config: bundleId
+        ? { id: bundleId, name: bundleId, version: "1" }
+        : undefined,
+    }),
   } as unknown as SessionStore;
 }
 
@@ -331,6 +334,49 @@ test("resolveDefault is SimpleMD only (no shared extension or env)", () => {
   assert.deepEqual(plan.env, {});
   assert.ok(plan.allowlistTools.includes("read_memory"));
   assert.equal(plan.allowlistTools.includes("memory_write"), false);
+});
+
+test("restricted chat memory stays local when its project normally shares notes and summaries", async () => {
+  const root = sessionRoot("restricted");
+  const shared = mkdtempSync(path.join(SHARED, "private-fixture-"));
+  symlinkSync(shared, path.join(root, "project"), "dir");
+  const binding: MemoryBinding = {
+    kind: "composite",
+    children: [
+      { kind: "simple-md", root: "project/notes" },
+      { kind: "pi-memory", root: "project/pi-memory" },
+      { kind: "bundle-kb" },
+    ],
+  };
+  const store = sessionStoreWith(binding, "research", "restricted");
+  const memory = new SimpleMdMemory();
+  const resolved = await new MemoryResolver(memory, store, async () => [
+    shared,
+  ]).resolve("restricted", root);
+  const sources = resolved.sources("prime");
+  assert.ok(sources.some((s) => s.scope === "session" && s.write));
+  assert.ok(!sources.some((s) => s.scope !== "session" && s.write));
+  assert.deepEqual(resolved.spawnPlan("prime").extensionPaths, []);
+  for (const name of ["remember", "suggest_memory"]) {
+    const denied = await resolved.execute(
+      name,
+      { title: "Notes", text: "Plan", scope: "global" },
+      "prime",
+    );
+    assert.ok(denied);
+    assert.equal(denied.error, true);
+    assert.match(denied.text, /session memory/);
+    assert.equal(denied.effects, undefined);
+  }
+  const saved = await resolved.execute(
+    "remember",
+    { title: "Notes", text: "Plan" },
+    "prime",
+  );
+  assert.ok(saved?.effects);
+  assert.equal(saved.effects[0].kind, "remembered");
+  assert.match(memory.readSession(root), /Plan/);
+  assert.deepEqual(readdirSync(shared), []);
 });
 
 test("resolve points a pi-memory root into a mounted folder at its real path", async () => {

@@ -12,23 +12,25 @@ import {
   type UserIdentity,
 } from "@tangent/shared/contracts.ts";
 
-/**
- * Folds an {@link UpdateSessionRequest} over the stored session, leaving an
- * omitted field untouched. Shared by both store implementations so the merge
- * rules (and their `tags` handling) live in one place.
- */
-export function applySessionUpdate(
-  existing: Session,
+export interface SessionUpdateResult {
+  session: Session;
+  accessPolicyChanged: boolean;
+}
+
+/** Fields a session edit actually changes, shared by both stores. */
+export function sessionChanges(
   input: UpdateSessionRequest,
-): Session {
-  return {
-    ...existing,
-    name: input.name?.trim() || existing.name,
-    archived: input.archived ?? existing.archived,
-    accessPolicy: input.accessPolicy ?? existing.accessPolicy,
-    tags: input.tags ?? existing.tags,
+): UpdateSessionRequest & { updatedAt: string } {
+  const changes: UpdateSessionRequest & { updatedAt: string } = {
     updatedAt: new Date().toISOString(),
   };
+  const name = input.name?.trim();
+  if (name) changes.name = name;
+  if (input.archived !== undefined) changes.archived = input.archived;
+  if (input.accessPolicy !== undefined)
+    changes.accessPolicy = input.accessPolicy;
+  if (input.tags !== undefined) changes.tags = input.tags;
+  return changes;
 }
 
 /**
@@ -151,7 +153,7 @@ export interface SessionStore {
   updateSession(
     id: string,
     input: UpdateSessionRequest,
-  ): Promise<Session | undefined>;
+  ): Promise<SessionUpdateResult | undefined>;
   /** Records the Configuration Bundle a session was created from. */
   attachConfig(
     id: string,

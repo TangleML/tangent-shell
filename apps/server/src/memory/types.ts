@@ -15,6 +15,8 @@ export type AgentRole = "prime" | "subagent";
 export interface MemoryContext {
   sessionId: string;
   rootPath: string;
+  /** Keep agent memory writes inside this session. */
+  sessionOnly?: boolean;
 }
 
 /**

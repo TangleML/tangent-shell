@@ -55,14 +55,15 @@ async function handleRename(
   body: RenameInput,
   res: Response,
 ): Promise<void> {
-  const session = await store.updateSession(body.sessionId, {
+  const update = await store.updateSession(body.sessionId, {
     name: body.name,
   });
-  if (!session) {
+  if (!update) {
     res.status(404).json({ error: "Session not found" });
     return;
   }
 
+  const { session } = update;
   emitUiCommand(session.id, { kind: "session.update", session });
   res.json({ session });
 }

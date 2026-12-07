@@ -520,18 +520,21 @@ export interface SessionUpdateDeps {
  * persisted `detached` so a later wake revives them, and schedules disarm.
  * Unarchiving only re-arms schedules; agents wake on the next message.
  */
-async function applyArchiveState(
+async function applySessionState(
   deps: SessionUpdateDeps,
   session: Session,
+  archived: boolean | undefined,
+  policyChanged: boolean,
 ): Promise<void> {
-  if (!session.archived) {
-    deps.triggerEngine.sync(session.id, session.rootPath);
-    return;
+  // Agents cache their memory plan from spawn. Reopen with the current
+  // policy before another prompt can use the old shared store.
+  if (policyChanged || archived) {
+    for (const agentId of deps.pi.sleep(session.id)) {
+      await deps.store.setAgentStatus(session.id, agentId, "detached");
+    }
   }
-  for (const agentId of deps.pi.sleep(session.id)) {
-    await deps.store.setAgentStatus(session.id, agentId, "detached");
-  }
-  deps.triggerEngine.disarm(session.id);
+  if (archived === true) deps.triggerEngine.disarm(session.id);
+  if (archived === false) deps.triggerEngine.sync(session.id, session.rootPath);
 }
 
 /** Builds one agent's row: its roster metadata, or id-only defaults. */
@@ -633,17 +636,18 @@ export async function handleUpdateSession(
   body: UpdateSessionInput,
   res: Response,
 ): Promise<void> {
-  const session = await deps.store.updateSession(id, {
+  const update = await deps.store.updateSession(id, {
     name: body.name,
     archived: body.archived,
     accessPolicy: body.accessPolicy,
     tags: body.tags,
   });
-  if (!session) {
+  if (!update) {
     res.status(404).json({ error: "Session not found" });
     return;
   }
-  if (body.archived !== undefined) await applyArchiveState(deps, session);
+  const { session, accessPolicyChanged } = update;
+  await applySessionState(deps, session, body.archived, accessPolicyChanged);
   res.json({ session });
 }
 

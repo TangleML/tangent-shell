@@ -64,6 +64,8 @@ const sessionsRoute = createRoute({
 const sessionChatRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: "/sessions/$sessionId",
+  validateSearch: (search: Record<string, unknown>): { message?: string } =>
+    typeof search.message === "string" ? { message: search.message } : {},
   component: SessionChatPage,
 });
 
