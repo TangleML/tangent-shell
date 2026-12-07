@@ -322,6 +322,25 @@ export class ParticipantService {
     this.invalidate(sessionId);
   }
 
+  /** Record a visitor for presence and attribution. Only an invitation grants conversation access. */
+  async ensureHuman(
+    sessionId: string,
+    human: { id: string; displayName: string },
+  ): Promise<void> {
+    if (await this.participants.get(sessionId, human.id)) return;
+    await this.participants.put({
+      id: human.id,
+      sessionId,
+      kind: "human",
+      displayName: human.displayName,
+      capabilities: [],
+      presence: INVITED_PRESENCE,
+      connector: connectorFor("unresolved"),
+      revokedAt: undefined,
+      createdAt: new Date().toISOString(),
+    });
+  }
+
   /**
    * Records a Participant's live {@link Presence} and broadcasts it. A revoked or
    * absent Participant, or one already in this presence, is left alone.
