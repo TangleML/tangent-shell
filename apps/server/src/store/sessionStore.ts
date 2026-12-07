@@ -260,6 +260,8 @@ export interface SessionStore {
 
   /** Records that `userKey` viewed `sessionId` at `at` (ISO-8601), upserting. */
   markViewed(sessionId: string, userKey: string, at: string): Promise<void>;
+  /** View keys in one session under the given namespace, used for exact message reads. */
+  getSessionViewKeys(sessionId: string, prefix: string): Promise<Set<string>>;
   /** Returns `sessionId -> lastViewedAt` for everything `userKey` has opened. */
   getLastViewedMap(userKey: string): Promise<Map<string, string>>;
 }

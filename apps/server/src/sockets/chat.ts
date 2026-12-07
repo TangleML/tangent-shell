@@ -50,7 +50,7 @@ import {
 } from "./chatMemory.ts";
 import { type MentionCandidate, resolveMentions } from "./mentions.ts";
 import type { PresenceTracker } from "./presenceTracker.ts";
-import { roomFor, roomForConversation } from "./rooms.ts";
+import { roomFor, roomForConversation, roomForViewer } from "./rooms.ts";
 import {
   dismissSubagent,
   emitPrimeSelection,
@@ -164,6 +164,9 @@ function wireSocket(socket: Socket, deps: ChatHandlerDeps): void {
       ),
   );
 
+  if (author.kind === "human" && author.id !== DEFAULT_USER.email) {
+    void socket.join(roomForViewer(author.id));
+  }
   wireMemoryAndArtifacts(socket, deps);
 }
 
@@ -567,21 +570,75 @@ async function postChatMessage(
     await ensureSessionAgents(store, pi, connectors, session);
   }
 
+  const mentions = command
+    ? undefined
+    : resolveMentions(
+        payload.content,
+        await mentionCandidates(connectors, participantService, session.id),
+      );
   await conversations.post({
     sessionId: session.id,
     conversationId,
     author,
     content: payload.content,
     command,
-    mentions: command
-      ? undefined
-      : resolveMentions(
-          payload.content,
-          await mentionCandidates(connectors, participantService, session.id),
-        ),
+    mentions,
     attachments: payload.attachments,
     delivery: payload.delivery ?? "auto",
   });
+  await notifyMentionedPeople(
+    deps,
+    session,
+    conversationId,
+    author.id,
+    mentions,
+  );
+}
+
+/** The same threads can appear in a person's inbox and trigger a live refresh. */
+export async function readableMentionAgents(
+  store: SessionStore,
+  participants: Pick<ParticipantService, "get" | "membershipsOf">,
+  session: Session,
+  viewer: string,
+): Promise<SessionAgent[]> {
+  const recipient = await participants.get(session.id, viewer);
+  if (recipient?.kind !== "human" || recipient.revokedAt) return [];
+  const [agents, memberships] = await Promise.all([
+    store.listAgents(session.id),
+    participants.membershipsOf(session.id, viewer),
+  ]);
+  const visible = authorizedConversations(
+    { kind: "human", id: viewer, name: viewer },
+    session,
+    agents,
+    memberships,
+  );
+  return agents.filter(
+    (agent) => !agent.dismissedAt && visible.has(agent.homeConversationId),
+  );
+}
+
+/** A refresh carries no message details. Each tab reads its own project's inbox. */
+async function notifyMentionedPeople(
+  deps: ChatHandlerDeps,
+  session: Session,
+  conversationId: string,
+  sender: string,
+  mentions: string[] = [],
+): Promise<void> {
+  for (const id of mentions) {
+    if (id === sender) continue;
+    const agents = await readableMentionAgents(
+      deps.store,
+      deps.participantService,
+      session,
+      id,
+    );
+    if (agents.some((agent) => agent.homeConversationId === conversationId)) {
+      deps.io.to(roomForViewer(id)).emit(SocketEvents.MentionsChanged);
+    }
+  }
 }
 
 const trimmed = (value: unknown): string =>

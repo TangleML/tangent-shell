@@ -345,6 +345,12 @@ class SessionChatRoom {
       });
     });
 
+    socket.on(SocketEvents.MentionsChanged, () => {
+      void queryClient.invalidateQueries({
+        queryKey: SessionQueryKeys.Mentions(sessionId),
+      });
+    });
+
     socket.on(SocketEvents.ChatHistory, (history: ChatMessage[]) => {
       this.patch({
         messagesByConversation: groupByConversation(history),
@@ -376,6 +382,11 @@ class SessionChatRoom {
       }));
       if (message.attachments?.length || message.memory) {
         this.resourcesChanged();
+      }
+      if (message.author.kind !== "human" && message.mentions?.length) {
+        void queryClient.invalidateQueries({
+          queryKey: SessionQueryKeys.Mentions(sessionId),
+        });
       }
       this.invalidateWorkflow();
     });

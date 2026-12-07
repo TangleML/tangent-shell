@@ -255,6 +255,8 @@ await addResource(sessionId, {
 | `commands`           | `EmbedCommand[]`       | The slash commands Prime's composer offers. See below.    |
 | `className`, `style` | —                      | Forwarded to the element; size it with `height`.          |
 
+When a mention points outside this panel, `getMessageLink(messageId, target)` receives the target's session ID and optional agent ID. A target without an agent opens Prime. Calls without a target use this panel.
+
 The runtime passes the sending participant’s ID as an optional second argument to
 `onSendPrompt(content, authorId)` and to a slash command’s `run(args, authorId)`.
 Older runtimes call both with one argument.

@@ -88,7 +88,8 @@ function suggestionsFor(
       (candidate) => ({
         key: candidate.id,
         label: candidate.name,
-        token: mentionToken(candidate),
+        token: mentionToken(candidate, mentionCandidates),
+        detail: candidate.id.includes("@") ? candidate.id : undefined,
       }),
     );
   }

@@ -4,6 +4,10 @@
 export const SessionQueryKeys = {
   All: () => ["sessions"] as const,
   Id: (id: string) => ["sessions", id] as const,
+  Mentions: (id: string, viewer?: string) =>
+    viewer
+      ? (["sessions", id, "mentions", viewer] as const)
+      : (["sessions", id, "mentions"] as const),
   Resources: (
     id: string,
     scope?: { conversationId?: string; participantId?: string },

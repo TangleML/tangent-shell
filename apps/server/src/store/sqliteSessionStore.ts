@@ -757,6 +757,23 @@ export class SqliteSessionStore implements SessionStore {
       .run();
   }
 
+  async getSessionViewKeys(
+    sessionId: string,
+    prefix: string,
+  ): Promise<Set<string>> {
+    const rows = this.db
+      .select({ key: sessionViews.userKey })
+      .from(sessionViews)
+      .where(
+        and(
+          eq(sessionViews.sessionId, sessionId),
+          sql`substr(${sessionViews.userKey}, 1, ${prefix.length}) = ${prefix}`,
+        ),
+      )
+      .all();
+    return new Set(rows.map((row) => row.key));
+  }
+
   async getLastViewedMap(userKey: string): Promise<Map<string, string>> {
     const rows = this.db
       .select({
