@@ -79,7 +79,20 @@ export function MentionsPill({
                   icon="AtSign"
                   title={`${mention.authorName} in ${mention.sessionName}`}
                   subtitle={mention.excerpt}
-                  onOpen={href ? () => window.location.assign(href) : undefined}
+                  flair={
+                    href
+                      ? {
+                          kind: "icon",
+                          icon: "ExternalLink",
+                          label: "Opens in a new tab",
+                        }
+                      : undefined
+                  }
+                  onOpen={
+                    href
+                      ? () => window.open(href, "_blank", "noopener,noreferrer")
+                      : undefined
+                  }
                 />
               );
             })}
