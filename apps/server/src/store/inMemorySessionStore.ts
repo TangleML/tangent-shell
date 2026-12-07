@@ -32,6 +32,7 @@ import {
   type SessionAgentStatus,
   sessionChanges,
   type SessionStore,
+  type SessionUpdateResult,
 } from "./sessionStore.ts";
 
 /** Id of the orchestrating Prime agent (mirrors `pi/types.ts`). */
@@ -186,13 +187,16 @@ export class InMemorySessionStore implements SessionStore {
   async updateSession(
     id: string,
     input: UpdateSessionRequest,
-  ): Promise<Session | undefined> {
+  ): Promise<SessionUpdateResult | undefined> {
     const existing = this.sessions.get(id);
     if (!existing) return undefined;
 
     const updated = { ...existing, ...sessionChanges(input) };
     this.sessions.set(id, updated);
-    return updated;
+    return {
+      session: updated,
+      accessPolicyChanged: updated.accessPolicy !== existing.accessPolicy,
+    };
   }
 
   async attachConfig(

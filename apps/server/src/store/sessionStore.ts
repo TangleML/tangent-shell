@@ -12,6 +12,11 @@ import {
   type UserIdentity,
 } from "@tangent/shared/contracts.ts";
 
+export interface SessionUpdateResult {
+  session: Session;
+  accessPolicyChanged: boolean;
+}
+
 /** Fields a session edit actually changes, shared by both stores. */
 export function sessionChanges(
   input: UpdateSessionRequest,
@@ -148,7 +153,7 @@ export interface SessionStore {
   updateSession(
     id: string,
     input: UpdateSessionRequest,
-  ): Promise<Session | undefined>;
+  ): Promise<SessionUpdateResult | undefined>;
   /** Records the Configuration Bundle a session was created from. */
   attachConfig(
     id: string,

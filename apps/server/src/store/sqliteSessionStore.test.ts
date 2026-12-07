@@ -130,7 +130,7 @@ test("updating tags replaces them and refreshes selectorsOf", async () => {
   const updated = await store.updateSession(session.id, {
     tags: ["projectId:xyz"],
   });
-  assert.deepEqual(updated?.tags, ["projectId:xyz"]);
+  assert.deepEqual(updated?.session.tags, ["projectId:xyz"]);
   assert.deepEqual(store.selectorsOf(session.id), ["projectId:xyz"]);
 });
 
@@ -810,4 +810,26 @@ test("concurrent title and access edits preserve the new project scope", async (
   assert.equal(saved?.accessPolicy, "restricted");
   assert.deepEqual(saved?.tags, ["projectId:new"]);
   assert.equal(saved?.name, "Renamed");
+});
+
+test("only the first of two matching privacy updates reports a policy change", async () => {
+  const store = newStore();
+  const session = await store.createSession({ name: "Shared chat" });
+  const writes = await Promise.all([
+    store.updateSession(session.id, { accessPolicy: "restricted" }),
+    store.updateSession(session.id, {
+      accessPolicy: "restricted",
+      name: "Renamed",
+    }),
+  ]);
+  assert.deepEqual(
+    writes.map((change) => change?.accessPolicyChanged),
+    [true, false],
+  );
+  assert.equal(writes[1]?.session.name, "Renamed");
+  assert.equal(
+    (await store.updateSession(session.id, { accessPolicy: "open" }))
+      ?.accessPolicyChanged,
+    true,
+  );
 });

@@ -47,6 +47,7 @@ import {
   type SessionAgentStatus,
   sessionChanges,
   type SessionStore,
+  type SessionUpdateResult,
 } from "./sessionStore.ts";
 import {
   SqliteParticipantStore,
@@ -283,21 +284,42 @@ export class SqliteSessionStore implements SessionStore {
   async updateSession(
     id: string,
     input: UpdateSessionRequest,
-  ): Promise<Session | undefined> {
+  ): Promise<SessionUpdateResult | undefined> {
     // Write only fields present in this PATCH. A concurrent rename must never
     // put back the access policy or selector tags it previously read.
     const changes = sessionChanges(input);
-    const row = this.db
-      .update(sessions)
-      .set({ ...changes, tags: changes.tags && JSON.stringify(changes.tags) })
-      .where(eq(sessions.id, id))
-      .returning()
-      .get();
-    if (!row) return undefined;
-    const updated = toSession(row);
-    this.rootPaths.set(id, row.rootPath);
-    this.selectors.set(id, updated.tags);
-    return updated;
+    return this.db.transaction(
+      (tx) => {
+        const rowId = eq(sessions.id, id);
+        const previous =
+          input.accessPolicy === undefined
+            ? undefined
+            : tx
+                .select({ policy: sessions.accessPolicy })
+                .from(sessions)
+                .where(rowId)
+                .get();
+        const row = tx
+          .update(sessions)
+          .set({
+            ...changes,
+            tags: changes.tags && JSON.stringify(changes.tags),
+          })
+          .where(rowId)
+          .returning()
+          .get();
+        if (!row) return undefined;
+        const session = toSession(row);
+        this.rootPaths.set(id, row.rootPath);
+        this.selectors.set(id, session.tags);
+        return {
+          session,
+          accessPolicyChanged:
+            previous !== undefined && previous.policy !== row.accessPolicy,
+        };
+      },
+      { behavior: "immediate" },
+    );
   }
 
   async attachConfig(
