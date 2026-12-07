@@ -3,10 +3,12 @@ import { Box } from "@tangent/ui-primitives/box";
 import { BlockStack } from "@tangent/ui-primitives/layout";
 import { Spinner } from "@tangent/ui-primitives/spinner";
 import { Paragraph } from "@tangent/ui-primitives/typography";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Virtualizer } from "virtua";
 
 import { useChatScroll } from "@/features/chat/hooks/useChatScroll";
+import { useSessionParticipants } from "@/features/chat/hooks/useSessionParticipants";
+import { MessageAuthorNamesContext } from "@/features/chat/model/messageAuthorNamesContext";
 import {
   isEmptyMessage,
   isThinkingOnly,
@@ -164,7 +166,30 @@ function EmptyThread({ historyLoaded }: { historyLoaded: boolean }) {
   );
 }
 
-export function ChatMessageList({
+export function ChatMessageList(props: ChatMessageListProps) {
+  const { data: participants } = useSessionParticipants(props.sessionId);
+  const authorNames = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const person of participants ?? []) {
+      if (
+        person.kind === "human" &&
+        person.displayName &&
+        person.displayName !== person.id
+      ) {
+        names.set(person.id, person.displayName);
+      }
+    }
+    return names;
+  }, [participants]);
+
+  return (
+    <MessageAuthorNamesContext value={authorNames}>
+      <ChatMessageListContent {...props} />
+    </MessageAuthorNamesContext>
+  );
+}
+
+function ChatMessageListContent({
   sessionId,
   targetMessageId,
   getMessageLink,
