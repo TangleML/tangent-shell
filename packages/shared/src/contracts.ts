@@ -2077,6 +2077,7 @@ export const SocketEvents = {
   ChatJoin: "chat:join",
   ChatHistory: "chat:history",
   ChatMessage: "chat:message",
+  MentionsChanged: "mentions:changed",
   ConversationSubscribe: "conversation:subscribe",
   ConversationHistory: "conversation:history",
   TerminalData: "terminal:data",

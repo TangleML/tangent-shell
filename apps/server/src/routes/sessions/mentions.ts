@@ -10,7 +10,10 @@ import { z } from "zod";
 import { requestEmail } from "../../auth/permissions.ts";
 import type { ParticipantService } from "../../conversation/participantService.ts";
 import { getValidated, validate } from "../../middleware/validate.ts";
-import { authorizedConversations } from "../../sockets/chat.ts";
+import {
+  authorizedConversations,
+  readableMentionAgents,
+} from "../../sockets/chat.ts";
 import type { SessionAgent, SessionStore } from "../../store/sessionStore.ts";
 import { type SessionParams, sessionParamsSchema } from "./schemas.ts";
 import { loadSession } from "./utils.ts";
@@ -55,20 +58,11 @@ async function mentionsInSession(
   session: Session,
   viewer: string,
 ): Promise<SessionMention[]> {
-  const recipient = await participants.get(session.id, viewer);
-  if (recipient?.kind !== "human" || recipient.revokedAt) return [];
-  const [agents, memberships] = await Promise.all([
-    store.listAgents(session.id),
-    participants.membershipsOf(session.id, viewer),
-  ]);
-  const visible = authorizedConversations(
-    { kind: "human", id: viewer, name: viewer },
+  const readable = await readableMentionAgents(
+    store,
+    participants,
     session,
-    agents,
-    memberships,
-  );
-  const readable = agents.filter(
-    (agent) => !agent.dismissedAt && visible.has(agent.homeConversationId),
+    viewer,
   );
   const perThread = await Promise.all(
     readable.map(async (agent) => {

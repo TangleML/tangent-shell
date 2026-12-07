@@ -8,6 +8,7 @@ import { after, test } from "node:test";
 import {
   connectorFor,
   type SessionMention,
+  SocketEvents,
 } from "@tangent/shared/contracts.ts";
 
 // Point the session root at a throwaway dir before importing modules that read
@@ -19,7 +20,7 @@ const { resolveMentions } = await import("./mentions.ts");
 const express = (await import("express")).default;
 const { registerMentionRoutes } =
   await import("../routes/sessions/mentions.ts");
-const { mentionCandidates } = await import("./chat.ts");
+const { handleChatMessage, mentionCandidates } = await import("./chat.ts");
 const { ParticipantService } =
   await import("../conversation/participantService.ts");
 const { ParticipantRegistry } =
@@ -82,6 +83,50 @@ test("a shared display name uses the selected person's exact address", () => {
     resolveMentions("@alex-other@example.test, please review.", names),
     [names[1].id],
   );
+});
+
+test("a mention refreshes the recipient's other open chats only for a readable conversation", async () => {
+  const { sessions, service, connectors } = await setup();
+  const email = "john@example.test";
+  const sender = {
+    id: "matt@example.test",
+    kind: "human",
+    name: "Matt",
+  } as const;
+  const room = await sessions.createSession({
+    name: "Source",
+    user: { email: sender.id, first_name: "Matt", last_name: "" },
+  });
+  const [prime] = await sessions.listAgents(room.id);
+  await sessions.updateSession(room.id, { accessPolicy: "restricted" });
+  await service.invite(room.id, {
+    email,
+    displayName: "John",
+    conversationIds: [prime.homeConversationId],
+  });
+  const notices: unknown[] = [];
+  const deps = {
+    store: sessions,
+    participantService: service,
+    connectors,
+    pi: { hasAgent: () => true },
+    conversations: { post: async () => {} },
+    io: {
+      to: (destination: string) => ({
+        emit: (...args: unknown[]) => notices.push([destination, ...args]),
+      }),
+    },
+  } as unknown as import("./chat.ts").ChatHandlerDeps;
+  for (const conversationId of [prime.homeConversationId, "private-thread"]) {
+    await handleChatMessage({} as import("socket.io").Socket, deps, sender, {
+      sessionId: room.id,
+      conversationId,
+      content: "@John please review",
+    });
+  }
+  assert.deepEqual(notices, [
+    [`viewer:${email}`, SocketEvents.MentionsChanged],
+  ]);
 });
 
 test("an away person can open just their accessible mentions from another project chat", async (t) => {

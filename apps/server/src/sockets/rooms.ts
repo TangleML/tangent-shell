@@ -3,6 +3,11 @@ export function roomFor(sessionId: string): string {
   return `session:${sessionId}`;
 }
 
+/** Personal notifications follow the viewer across open chats. */
+export function roomForViewer(viewer: string): string {
+  return `viewer:${viewer}`;
+}
+
 /**
  * The Socket.IO room a single Conversation's Messages are delivered to. A socket
  * joins one per Conversation its Participant is authorized for, so delivery is a
