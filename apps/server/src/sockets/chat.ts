@@ -254,12 +254,13 @@ async function handleChatJoin(
   // — is listed on the roster even when no invite added them, so the attribution
   // their messages carry has a Participant behind it. Done before presence so
   // the connected transition it broadcasts lands on a row that already exists.
-  if (author.kind === "human" && authorized.size > 0)
+  if (author.kind === "human" && authorized.size > 0) {
     await deps.participantService.ensureHuman(session.id, {
       id: author.id,
       displayName: author.name,
     });
-  await markPresent(deps, author, session.id, tracked);
+    await markPresent(socket, deps, author, session.id, tracked);
+  }
   socket.emit(
     SocketEvents.ChatHistory,
     await authorizedHistory(store, session.id, authorized),
@@ -497,14 +498,14 @@ function presenceKey(sessionId: string, participantId: string): string {
  * materialize (a restricted session's uninvited visitor) has no presence.
  */
 async function markPresent(
+  socket: Socket,
   deps: ChatHandlerDeps,
   author: ChatAuthor,
-  sessionId: string | undefined,
+  sessionId: string,
   tracked: Set<string>,
 ): Promise<void> {
-  if (author.kind !== "human" || !sessionId) return;
   const participant = await deps.participantService.get(sessionId, author.id);
-  if (!participant) return;
+  if (!participant || participant.revokedAt || socket.disconnected) return;
   const key = presenceKey(sessionId, author.id);
   if (tracked.has(key)) return;
   tracked.add(key);

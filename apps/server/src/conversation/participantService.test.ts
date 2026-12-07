@@ -272,9 +272,8 @@ test("ensureAutomation is idempotent and materializes an inert member", async ()
   assert.equal(membership?.ingress, "reaction");
 });
 
-test("ensureHuman is idempotent and materializes an inert room member", async () => {
-  const { service, memberships, participantStore, sessions, session } =
-    await harness();
+test("recording a visitor keeps their identity without granting private chat access", async () => {
+  const { service, participantStore, session } = await harness();
 
   await service.ensureHuman(session.id, { id: "a@x", displayName: "Ada" });
   await service.ensureHuman(session.id, { id: "a@x", displayName: "Renamed" });
@@ -288,13 +287,7 @@ test("ensureHuman is idempotent and materializes an inert room member", async ()
     "a second ensure leaves the first row's display name untouched",
   );
 
-  const [prime] = await sessions.listAgents(session.id);
-  const membership = await memberships.memberIn(
-    session.id,
-    prime.homeConversationId,
-    "a@x",
-  );
-  assert.equal(membership?.reaction, "never");
+  assert.deepEqual(await service.membershipsOf(session.id, "a@x"), []);
 });
 
 test("ensureHuman leaves an invited human's row and standing alone", async () => {
@@ -302,12 +295,18 @@ test("ensureHuman leaves an invited human's row and standing alone", async () =>
   await service.invite(session.id, {
     email: "a@x",
     displayName: "Ada Invited",
+    conversationIds: ["invited-room"],
   });
 
   await service.ensureHuman(session.id, { id: "a@x", displayName: "Ada" });
 
   const human = await participantStore.get(session.id, "a@x");
   assert.equal(human?.displayName, "Ada Invited");
+  const memberships = await service.membershipsOf(session.id, "a@x");
+  assert.deepEqual(
+    memberships.map((member) => member.conversationId),
+    ["invited-room"],
+  );
 });
 
 test("muting preserves the reaction so unmute restores the exact standing", async () => {

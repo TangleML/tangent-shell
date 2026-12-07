@@ -367,6 +367,7 @@ test("closing the last browser socket detaches presence without cancelling the s
 function joinHarness(target: Session) {
   const io = new EventEmitter();
   const socket = Object.assign(new EventEmitter(), {
+    disconnected: false,
     handshake: { headers: {}, auth: {} },
     join: async () => {},
   });
@@ -406,9 +407,13 @@ function joinHarness(target: Session) {
     },
   } as unknown as ChatHandlerDeps;
   registerChatHandlers(deps);
-  const run = async () => {
+  const run = async (closeWhileJoining = false) => {
     io.emit("connection", socket);
     socket.emit(SocketEvents.ChatJoin, { sessionId: target.id });
+    if (closeWhileJoining) {
+      socket.disconnected = true;
+      socket.emit("disconnect");
+    }
     await new Promise<void>((resolve) => setImmediate(resolve));
   };
   return { run, ensured, present };
@@ -423,6 +428,12 @@ test("an authorized human is materialized on join and marked present", async () 
     { id: DEFAULT_USER.email, displayName: userShortName(DEFAULT_USER) },
   ]);
   assert.deepEqual(h.present, ["connected"]);
+});
+
+test("a tab closed during a join does not stay present", async () => {
+  const h = joinHarness(session(undefined));
+  await h.run(true);
+  assert.deepEqual(h.present, []);
 });
 
 test("a restricted session's uninvited visitor is not materialized", async () => {
