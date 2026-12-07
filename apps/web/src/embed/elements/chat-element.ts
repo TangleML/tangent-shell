@@ -192,8 +192,8 @@ export class TangentChatElement extends EmbeddedElement {
         runtime,
         onOpenArtifact: (url: string, title: string) =>
           this.emit("open-artifact", { url, title }),
-        onSendPrompt: (content: string) =>
-          this.emit("send-prompt", { content }),
+        onSendPrompt: (content: string, authorId: string) =>
+          this.emit("send-prompt", { content, authorId }),
         onOpenAgent: (agent: EmbedAgentPayload) =>
           this.emit("open-agent", { ...agent }),
         onRemoveAgent: (id: string) => this.emit("remove-agent", { id }),

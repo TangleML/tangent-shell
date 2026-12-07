@@ -12,7 +12,7 @@ export interface ChatCommand {
   description: string;
   /** What to type after the name, e.g. `<pipeline ids>`. */
   argumentHint?: string;
-  run: (args: string) => Promise<string> | string;
+  run: (args: string, authorId?: string) => Promise<string> | string;
 }
 
 /** The command a draft runs, when it starts with `/name`, and what follows. */

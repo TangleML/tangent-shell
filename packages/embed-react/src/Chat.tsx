@@ -27,7 +27,7 @@ export interface ChatProps extends ChatMessageLinkProps {
   /** The host opens the resource however it wants (tab, drawer, ...). */
   onOpenArtifact?: (url: string, title: string) => void;
   /** Fired when the user submits a prompt, so the host can react. */
-  onSendPrompt?: (content: string) => void;
+  onSendPrompt?: (content: string, authorId?: string) => void;
   /** Fired on a runtime error surfaced by the chat. */
   onError?: (message: string) => void;
   /**
@@ -149,9 +149,10 @@ export function Chat({
       onOpenArtifact?.(detail.url, detail.title);
     };
     const handleSend = (event: Event) => {
-      onSendPrompt?.(
-        (event as CustomEvent<{ content: string }>).detail.content,
-      );
+      const { content, authorId } = (
+        event as CustomEvent<{ content: string; authorId?: string }>
+      ).detail;
+      onSendPrompt?.(content, authorId);
     };
     const handleError = (event: Event) => {
       onError?.((event as CustomEvent<{ message: string }>).detail.message);

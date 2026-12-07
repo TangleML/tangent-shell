@@ -255,6 +255,10 @@ await addResource(sessionId, {
 | `commands`           | `EmbedCommand[]`       | The slash commands Prime's composer offers. See below.    |
 | `className`, `style` | —                      | Forwarded to the element; size it with `height`.          |
 
+The runtime passes the sending participant’s ID as an optional second argument to
+`onSendPrompt(content, authorId)` and to a slash command’s `run(args, authorId)`.
+Older runtimes call both with one argument.
+
 Prime's composer shows an agents pill listing the session's spawned sub-agents
 with their live status. Wire `onOpenAgent` to place a `<Chat agentId>` (as you
 would for `<AgentList onOpen>`) and `onRemoveAgent` to close that tab.
