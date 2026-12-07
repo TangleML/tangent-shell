@@ -101,6 +101,7 @@ function registerSessionItemRoutes(
   store: SessionStore,
   pi: PiAgentManager,
   triggerEngine: TriggerEngine,
+  questions?: { forgetSession?(sessionId: string): void },
 ): void {
   router.get(
     "/:id",
@@ -139,6 +140,7 @@ function registerSessionItemRoutes(
         triggerEngine,
         getValidated<unknown, SessionParams>(req).params.id,
         res,
+        questions,
       ),
   );
 }
@@ -207,7 +209,13 @@ export function createSessionsRouter(
   };
 
   registerSessionCollectionRoutes(router, createDeps);
-  registerSessionItemRoutes(router, store, pi, triggerEngine);
+  registerSessionItemRoutes(
+    router,
+    store,
+    pi,
+    triggerEngine,
+    workflow.questions,
+  );
   registerSessionUsageRoute(router, store, usage, runStore);
   registerSessionActivityRoutes(router, store);
   registerBundleRoutes(router, {
