@@ -116,12 +116,12 @@ class SessionChatRoom {
       delivery?: MessageDelivery;
       attachments?: Attachment[];
     },
-  ): void {
+  ): boolean {
     const trimmed = content.trim();
     const socket = this.socket;
     const attachments = options?.attachments;
     const hasAttachments = Boolean(attachments && attachments.length);
-    if ((!trimmed && !hasAttachments) || !socket) return;
+    if ((!trimmed && !hasAttachments) || !socket) return false;
 
     const payload: ChatMessagePayload = {
       sessionId: this.sessionId,
@@ -132,6 +132,7 @@ class SessionChatRoom {
       ...(hasAttachments ? { attachments } : {}),
     };
     socket.emit(SocketEvents.ChatMessage, payload);
+    return true;
   }
 
   /** Posts a slash command's result for everyone; it doesn't start the agent. */

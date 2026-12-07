@@ -95,7 +95,7 @@ export function EmbeddedChat({
   references: hostReferences = [],
   commands,
 }: EmbeddedChatProps) {
-  const chat = useSessionChat(sessionId);
+  const chat = useSessionChat(sessionId, onSendPrompt);
   const { data: session } = useSession(sessionId);
   const { data: participants = [] } = useSessionParticipants(sessionId);
   const bundleId = session?.config?.id;
@@ -231,7 +231,6 @@ export function EmbeddedChat({
         participants={participants}
         autoFocus={autoFocus}
         onOpenArtifact={onOpenArtifact}
-        onSendPrompt={onSendPrompt}
         onTogglePinArtifact={togglePinArtifact}
         onRemove={() => removeAgent(agentId)}
         pills={renderPills(agentId)}
@@ -311,7 +310,6 @@ export function EmbeddedChat({
               delivery,
               attachments,
             });
-            onSendPrompt?.(content, chat.currentAuthorId);
           }}
         />
       </BlockStack>
@@ -328,7 +326,6 @@ interface SubagentChatProps extends MessageLinkProps {
   participants: ParticipantWithMemberships[];
   autoFocus?: boolean;
   onOpenArtifact?: (url: string, title: string) => void;
-  onSendPrompt?: (content: string, authorId: string) => void;
   onTogglePinArtifact: (path: string, title: string) => void;
   onRemove: () => void;
   pills: ReactNode;
@@ -346,7 +343,6 @@ function SubagentChat({
   participants,
   autoFocus,
   onOpenArtifact,
-  onSendPrompt,
   onTogglePinArtifact,
   onRemove,
   pills,
@@ -397,7 +393,6 @@ function SubagentChat({
       onRemove={onRemove}
       onSubmit={(content, { delivery, attachments }) => {
         chat.send(content, { conversationId, delivery, attachments });
-        onSendPrompt?.(content, chat.currentAuthorId);
       }}
       model={model?.model}
       thinkingDepth={model?.thinkingDepth}

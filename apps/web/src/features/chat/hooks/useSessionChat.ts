@@ -47,7 +47,10 @@ function isConversationBusy(
  * triggers. Multiple callers (SPA chat, embed chat, agent/asset lists) share
  * one Socket.IO connection via {@link subscribeToSessionChat}.
  */
-export function useSessionChat(sessionId: string) {
+export function useSessionChat(
+  sessionId: string,
+  onSendPrompt?: (content: string, authorId: string) => void,
+) {
   const user = useCurrentUser();
   const author = humanAuthor(user);
 
@@ -126,7 +129,11 @@ export function useSessionChat(sessionId: string) {
         delivery?: MessageDelivery;
         attachments?: Attachment[];
       },
-    ) => peekSessionChatRoom(sessionId)?.send(content, options),
+    ) => {
+      if (peekSessionChatRoom(sessionId)?.send(content, options)) {
+        onSendPrompt?.(content, author.id);
+      }
+    },
     // Holds the room until the command is done, so its result still posts here
     // when the person has opened another chat in the meantime.
     runCommand: async (
