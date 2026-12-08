@@ -654,12 +654,14 @@ export async function handleDeleteSession(
   triggerEngine: TriggerEngine,
   id: string,
   res: Response,
+  questions?: { forgetSession?(sessionId: string): void },
 ): Promise<void> {
   const deleted = await store.deleteSession(id);
   if (!deleted) {
     res.status(404).json({ error: "Session not found" });
     return;
   }
+  questions?.forgetSession?.(id);
   pi.dispose(id);
   triggerEngine.dispose(id);
   removeSessionQmdState(id);
