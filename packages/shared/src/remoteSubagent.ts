@@ -243,7 +243,8 @@ export interface RemoteToolCallRequest {
   sessionId: string;
   agentId: string;
   name: string;
-  arguments: unknown;
+  /** Always a plain object: the server decodes or rejects anything else. */
+  arguments: Record<string, unknown>;
 }
 
 /**

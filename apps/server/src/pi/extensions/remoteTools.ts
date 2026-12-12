@@ -179,10 +179,11 @@ export default function (pi: ExtensionAPI) {
       name: Type.String({
         description: "The tool name from list_remote_tools.",
       }),
+      // Typed as an object so models don't send a JSON string; see remote/remoteToolArguments.ts.
       arguments: Type.Optional(
-        Type.Unknown({
+        Type.Record(Type.String(), Type.Unknown(), {
           description:
-            "The tool's arguments as a JSON object matching its inputSchema.",
+            "The tool's arguments as an object (not a JSON-encoded string) matching its inputSchema. Omit or pass {} for a tool that takes none.",
         }),
       ),
     }),
