@@ -63,6 +63,7 @@ import { createMcpRelayRouter } from "./routes/mcp.ts";
 import { createMeRouter } from "./routes/me.ts";
 import { createSessionsRouter } from "./routes/sessions/index.ts";
 import { createSharedFoldersRouter } from "./routes/sharedFolders.ts";
+import { handleGetVersion } from "./routes/version.ts";
 import { RunRegistry } from "./runs/runRegistry.ts";
 import {
   createAgentEventHandler,
@@ -459,6 +460,7 @@ const triggerEngine = new TriggerEngine(
 app.get("/api/health", (_req, res) => {
   res.json({ ok: true });
 });
+app.get("/api/version", handleGetVersion);
 
 app.use(
   "/api/sessions",
